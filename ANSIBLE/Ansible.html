@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ansible: de alto a bajo nivel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f5f7fb;--card:#fff;--ink:#0f172a;--muted:#5b6476;--line:#dfe4ee;
+  --os:#d6262b;--os2:#a51b1f;--accent:#f59e0b;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;min-height:100vh}
+header{padding:14px 22px 10px;background:linear-gradient(120deg,#111317,#2b1416 55%,#9e1d22);color:#fff}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.01em}
+h1 span{font-weight:500;opacity:.75;font-size:14px;margin-left:8px}
+.sp{flex:1}
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:7px 12px;font:600 13px Inter,sans-serif;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.btn:hover{border-color:#94a3b8}
+.btn.primary{background:var(--os);color:#fff;border-color:var(--os)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.ghost{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.28)}
+.btn.ghost.on{background:#fff;color:var(--os2)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.danger{color:#b91c1c;border-color:#fecaca}
+nav.levels{display:flex;gap:6px;margin-top:12px;overflow-x:auto;padding-bottom:2px}
+nav.levels button{flex:none;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:999px;padding:6px 12px;font:600 12.5px Inter,sans-serif;cursor:pointer;white-space:nowrap}
+nav.levels button b{display:inline-block;width:18px;height:18px;line-height:18px;border-radius:50%;background:rgba(255,255,255,.2);margin-right:6px;font-size:11px;text-align:center}
+nav.levels button.on{background:#fff;color:var(--os2)}
+nav.levels button.on b{background:var(--os);color:#fff}
+main{flex:1;display:grid;grid-template-columns:1fr 360px;gap:16px;padding:16px 22px;min-height:0}
+.stagewrap{background:var(--card);border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.lvtitle{padding:14px 18px 4px}
+.lvtitle h2{margin:0;font-size:18px}
+.lvtitle p{margin:4px 0 0;color:var(--muted);font-size:13.5px}
+#stage{flex:1;padding:6px 14px;min-height:0;overflow:auto}
+#stage svg{width:100%;height:auto;display:block;max-height:calc(100vh - 290px)}
+.caption{border-top:1px solid var(--line);padding:12px 16px;display:flex;gap:12px;align-items:center;background:#fbfcfe}
+.caption .txt{flex:1;font-size:14.5px;line-height:1.5;min-height:44px}
+.caption .cnt{font:600 12px 'JetBrains Mono',monospace;color:var(--muted);white-space:nowrap}
+aside{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;overflow:auto;max-height:calc(100vh - 140px)}
+aside h3{margin:0 0 6px;font-size:17px}
+aside .tag{display:inline-block;font:600 11px Inter;letter-spacing:.04em;text-transform:uppercase;color:var(--os2);background:#fde8e8;border-radius:6px;padding:3px 7px;margin-bottom:10px}
+aside p{font-size:14px;line-height:1.6;margin:0 0 10px}
+aside code,.caption code,.calc code{font-family:'JetBrains Mono',monospace;font-size:.9em;background:#f1f3f8;border-radius:4px;padding:1px 4px}
+.analog{background:#fff8eb;border:1px solid #fde3b0;border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.55;margin:10px 0}
+.analog b{color:#92400e}
+pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:12px;font:12.5px/1.55 'JetBrains Mono',monospace;overflow:auto;margin:0;white-space:pre-wrap}
+.codehead{display:flex;justify-content:space-between;align-items:center;margin:12px 0 6px;font-size:12px;color:var(--muted);font-weight:600}
+.codehead button{font:600 11.5px Inter;border:1px solid var(--line);background:#fff;border-radius:7px;padding:3px 8px;cursor:pointer}
+.hint{color:var(--muted);font-size:13px}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.legend span{font-size:11.5px;display:inline-flex;align-items:center;gap:5px;color:var(--muted)}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block;border:1px solid}
+/* svg */
+svg text{font-family:Inter,sans-serif}
+.bx{cursor:pointer;transition:opacity .25s}
+.bx rect{stroke-width:1.5;transition:stroke-width .2s}
+.bx:hover rect{stroke-width:3}
+.bx .t{font-weight:700;font-size:15px}
+.bx .s{font-size:12px}
+.bx.dim,.ct.dim{opacity:.22}
+.bx.hl rect{stroke-width:3.5;stroke:var(--accent)!important}
+.bx.sel rect{stroke-dasharray:6 3}
+.ct rect{fill:none;stroke-dasharray:7 5;stroke-width:1.5}
+.ct text{font-weight:700;font-size:13px}
+.ct{cursor:pointer;transition:opacity .25s}
+.ln{stroke:#9aa5b8;stroke-width:1.6;fill:none}
+.ln.dim{opacity:.2}
+.flowline{stroke:var(--accent);stroke-width:3;fill:none;stroke-dasharray:8 6;animation:dash 1s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-28}}
+.user rect{fill:#f1edff;stroke:#7c5cd6}.user .t{fill:#3b2a85}.user .s{fill:#6650b8}
+.ident rect{fill:#fff4dd;stroke:#d08a12}.ident .t{fill:#6b4204}.ident .s{fill:#94600d}
+.comp rect{fill:#e6f0fd;stroke:#2f6fd0}.comp .t{fill:#0d3a7c}.comp .s{fill:#2c5ea8}
+.net rect{fill:#e2f6f0;stroke:#159c74}.net .t{fill:#064e3b}.net .s{fill:#0f7a5a}
+.sto rect{fill:#fdeee8;stroke:#d4592c}.sto .t{fill:#7a2b10}.sto .s{fill:#a8441d}
+.infra rect{fill:#f1f2f5;stroke:#7c8496}.infra .t{fill:#2a3040}.infra .s{fill:#555d70}
+.hw rect{fill:#2a3142;stroke:#2a3142}.hw .t{fill:#fff}.hw .s{fill:#c8cfdd}
+.other rect{fill:#fdeaf2;stroke:#c9407a}.other .t{fill:#6e1a3f}.other .s{fill:#a3305f}
+.os rect{fill:#fde8e8;stroke:var(--os)}.os .t{fill:#7a1215}.os .s{fill:#a51b1f}
+.ctr rect{stroke:#a51b1f}.ctr text{fill:#a51b1f}
+.ccp rect{stroke:#2f6fd0}.ccp text{fill:#2f6fd0}
+.cnt2 rect{stroke:#159c74}.cnt2 text{fill:#159c74}
+.cst rect{stroke:#d4592c}.cst text{fill:#d4592c}
+.cgr rect{stroke:#7c8496}.cgr text{fill:#555d70}
+/* sim */
+.simbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 8px}
+.simbar select,.simbar input[type=range]{font:600 13px Inter;border:1px solid var(--line);border-radius:9px;padding:6px 8px}
+.simbar label{font:600 12.5px Inter;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+.simbar .q{font:600 12px 'JetBrains Mono',monospace;color:var(--muted);margin-left:auto}
+#log{font:12px/1.55 'JetBrains Mono',monospace;background:#0f172a;color:#cbd5e1;border-radius:10px;padding:10px 12px;height:150px;overflow:auto;margin-top:8px}
+#log .ok{color:#86efac}#log .er{color:#fca5a5}#log .wa{color:#fcd34d}#log .in{color:#93c5fd}#log .ch{color:#fde68a}#log .hd{color:#fff;font-weight:600}
+.hst{cursor:pointer}
+@keyframes pulse{50%{opacity:.55}}
+.hst.run rect.box{animation:pulse .8s ease-in-out infinite}
+/* calc */
+.calc{display:grid;grid-template-columns:300px 1fr;gap:16px;padding:6px 2px}
+.calc .ctrls{display:flex;flex-direction:column;gap:12px}
+.calc .row label{display:flex;justify-content:space-between;font:600 13px Inter;color:var(--ink);margin-bottom:4px}
+.calc .row label span{font-family:'JetBrains Mono',monospace;color:var(--os2)}
+.calc input[type=range]{width:100%;accent-color:var(--os)}
+.calc .seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.calc .seg button{flex:1;border:0;background:#fff;padding:7px 6px;font:600 12.5px Inter;cursor:pointer;color:var(--muted)}
+.calc .seg button.on{background:var(--os);color:#fff}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+.presets button{font:600 12px Inter;border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 10px;cursor:pointer}
+.presets button:hover{border-color:var(--os)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fbfcfe}
+.kpi .v{font:800 26px Inter;letter-spacing:-.02em}
+.kpi .l{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.35}
+.kpi.main{background:#fde8e8;border-color:#f5b5b7}.kpi.main .v{color:var(--os2)}
+.bars{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:12px}
+.bar{display:grid;grid-template-columns:140px 1fr 60px;gap:10px;align-items:center;margin:6px 0;font-size:12.5px}
+.bar .tr{height:14px;background:#eef1f6;border-radius:7px;overflow:hidden}
+.bar .fi{height:100%;border-radius:7px;transition:width .3s}
+.bar b{font-family:'JetBrains Mono',monospace;text-align:right}
+.warn{margin-top:10px;border-radius:10px;padding:9px 12px;font-size:13px;line-height:1.5}
+.warn.y{background:#fff8eb;border:1px solid #fde3b0;color:#7a4a05}
+.warn.g{background:#ecfdf3;border:1px solid #bbf0d0;color:#065f46}
+.ptable{width:100%;border-collapse:collapse;margin-top:12px;font-size:12.5px}
+.ptable th,.ptable td{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left}
+.ptable th{color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em}
+.ptable td.n{font-family:'JetBrains Mono',monospace;text-align:right}
+.ptable tr.cur td{background:#fff4f4}
+@media (max-width:1000px){main{grid-template-columns:1fr}aside{max-height:none}#stage svg{max-height:none}.calc{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>Ansible por dentro<span>del playbook al proceso python en cada host</span></h1>
+    <div class="sp"></div>
+    <button class="btn ghost" id="bPrev" title="Paso anterior (←)">← Anterior</button>
+    <button class="btn ghost" id="bNext" title="Paso siguiente (→)">Siguiente →</button>
+    <button class="btn ghost" id="bAuto" title="Recorrer pasos automáticamente">▶ Auto</button>
+    <button class="btn ghost" id="bFull" title="Pantalla completa">⛶</button>
+  </div>
+  <nav class="levels" id="nav"></nav>
+</header>
+<main>
+  <section class="stagewrap">
+    <div class="lvtitle"><h2 id="lvh"></h2><p id="lvp"></p></div>
+    <div id="stage"></div>
+    <div class="caption"><div class="txt" id="cap"></div><div class="cnt" id="cnt"></div></div>
+  </section>
+  <aside id="side"></aside>
+</main>
+<script>
+const INFO={
+/* nivel 1 */
+dev:{t:'Tú y tu equipo',g:'Quién lo usa',d:`<p>Administradores y DevOps escriben playbooks en YAML y los ejecutan con <code>ansible-playbook</code> desde una terminal. No hace falta saber programar en Python.</p>`,a:'Eres el director de orquesta: escribes la partitura (playbook) y la orquesta (servidores) la toca.',code:'ansible --version\nansible-playbook -i inventario.ini site.yml'},
+git:{t:'Git / CI-CD',g:'Quién lo usa',d:`<p>Los playbooks son texto, así que se guardan en <b>Git</b>, se revisan con pull requests y se ejecutan desde pipelines (GitLab CI, GitHub Actions, Jenkins). Eso es <b>infraestructura como código</b>.</p>`,a:'La receta queda escrita y versionada: cualquiera puede repetir el platillo igual.',code:'git clone https://git.ejemplo.mx/infra/ansible.git\nansible-lint site.yml'},
+awx:{t:'AWX / Ansible Automation Platform',g:'Quién lo usa',d:`<p>Interfaz web y API sobre Ansible: guarda credenciales cifradas, programa ejecuciones, da permisos por equipo y conserva el historial. AWX es el proyecto comunitario; AAP es la versión con soporte de Red Hat. Se ve en el nivel 6.</p>`,a:'El tablero de control de una fábrica: botones para cada proceso y un registro de quién apretó qué.',code:'# AWX se instala sobre Kubernetes con awx-operator\nkubectl get pods -n awx'},
+inventory:{t:'Inventario',g:'Nodo de control',d:`<p>La lista de hosts que Ansible va a gestionar, agrupados (<code>web</code>, <code>db</code>, <code>prod</code>…). Puede ser un archivo INI/YAML o <b>dinámico</b>: un plugin que pregunta a AWS, OpenStack o VMware qué máquinas existen.</p>`,a:'La lista de alumnos con su salón: sabes a quién llamar y en qué grupo está.',code:'[web]\nweb01 ansible_host=10.0.0.11\nweb02 ansible_host=10.0.0.12\n\n[db]\ndb01 ansible_host=10.0.0.21\n\n# ver el inventario\nansible-inventory -i inventario.ini --graph'},
+playbook:{t:'Playbooks (YAML)',g:'Nodo de control',d:`<p>Archivos YAML que describen el <b>estado deseado</b>: "en los servidores web debe estar nginx instalado, con esta configuración y corriendo". Ansible se encarga de llegar a ese estado.</p>`,a:'Una receta de cocina: lista de pasos en orden, legible por humanos.',code:'- name: Servidores web\n  hosts: web\n  become: true\n  tasks:\n    - name: Instalar nginx\n      ansible.builtin.apt:\n        name: nginx\n        state: present'},
+modules:{t:'Módulos y collections',g:'Nodo de control',d:`<p>Cada tarea llama a un <b>módulo</b>: un pequeño programa (casi siempre Python) que sabe hacer una cosa: <code>apt</code>, <code>copy</code>, <code>user</code>, <code>service</code>. Hay miles, empaquetados en <b>collections</b>.</p>`,a:'Las herramientas de la caja: martillo, desarmador, llave inglesa. La receta solo dice cuál usar.',code:'ansible-doc -l | wc -l\nansible-doc ansible.builtin.apt'},
+cfg:{t:'ansible.cfg',g:'Configuración',d:`<p>Archivo de configuración. Lo más importante para el rendimiento: <b>forks</b> (cuántos hosts a la vez, por defecto <b>5</b>), <b>pipelining</b> y la reutilización de conexiones SSH.</p>`,a:'El panel de ajustes de la orquesta: cuántos músicos tocan al mismo tiempo.',code:'[defaults]\ninventory = inventario.ini\nforks = 20\nremote_user = ansible\n\n[ssh_connection]\npipelining = True\nssh_args = -o ControlMaster=auto -o ControlPersist=60s'},
+ssh:{t:'SSH, WinRM y APIs',g:'Transporte',d:`<p>Ansible es <b>agentless</b>: no instala nada permanente en los hosts. A Linux entra por <b>SSH</b>, a Windows por <b>WinRM</b> o SSH, a equipos de red por SSH/API y a las nubes por su API HTTPS.</p>`,a:'No necesitas mudarte a cada casa: tocas el timbre (SSH), haces el trabajo y te vas.',code:'ansible all -m ping\nansible web -m command -a "uptime"'},
+linux:{t:'Servidores Linux',g:'Nodos gestionados',d:`<p>Requisitos mínimos: un usuario al que se pueda entrar por <b>SSH</b> (idealmente con llave) y <b>Python 3.9+</b> (para ansible-core 2.20/2.21). Para tareas de administrador, sudo.</p>`,a:'Solo necesitan una puerta (SSH) y alguien que entienda las instrucciones (Python).',code:'ssh-copy-id ansible@10.0.0.11\nansible web01 -m setup -a "filter=ansible_distribution*"'},
+win:{t:'Windows',g:'Nodos gestionados',d:`<p>Se gestiona por WinRM o por OpenSSH, con módulos escritos en <b>PowerShell</b> (collection <code>ansible.windows</code>). PowerShell 5.1 viene incluido en Windows.</p>`,a:'Misma orquesta, distinto idioma: con Windows se habla PowerShell.',code:'ansible win -m ansible.windows.win_ping\nansible win -m ansible.windows.win_service -a "name=spooler state=stopped"'},
+netdev:{t:'Routers y switches',g:'Nodos gestionados',d:`<p>Los equipos de red no tienen Python. Ahí el módulo corre <b>en el nodo de control</b> y manda comandos por SSH (<code>network_cli</code>) o por API (NETCONF, REST).</p>`,a:'Como no entienden la receta, el chef les dicta los pasos uno por uno.',code:'ansible routers -m cisco.ios.ios_command -a "commands=\'show version\'"'},
+cloud:{t:'Nubes y APIs',g:'Nodos gestionados',d:`<p>Ansible también crea infraestructura: VMs en <b>OpenStack</b> (collection <code>openstack.cloud</code>), AWS, Azure, objetos en <b>Kubernetes</b> (<code>kubernetes.core</code>), contenedores Docker…</p>`,a:'Además de configurar casas, puede mandar a construirlas.',code:'- openstack.cloud.server:\n    name: web-1\n    image: ubuntu-24.04\n    flavor: m1.small\n    network: privada'},
+/* nivel 2 */
+inv:null,
+vars:{t:'Variables',g:'Datos',d:`<p>Valores que cambian entre entornos o grupos: puertos, versiones, usuarios. Se ponen en <code>group_vars/</code> y <code>host_vars/</code> y tienen un orden de precedencia (la variable más específica gana).</p>`,a:'Los ingredientes de la receta que cambian según quién come: "sal al gusto".',code:'# group_vars/web.yml\nnginx_port: 80\nsitio: escuela.mx\n\nansible-inventory --host web01'},
+facts:{t:'Facts',g:'Datos',d:`<p>Datos que Ansible <b>descubre</b> de cada host al empezar (módulo <code>setup</code>): sistema operativo, IPs, RAM, discos. Se usan en condiciones y plantillas. Recolectarlos cuesta tiempo: se pueden desactivar o guardar en caché.</p>`,a:'Antes de cocinar, el chef revisa qué hay en el refri.',code:'ansible web01 -m setup | less\n# en el play:\ngather_facts: false'},
+vault:{t:'Ansible Vault',g:'Datos',d:`<p>Cifra con AES-256 archivos o variables con secretos (contraseñas, tokens). El playbook los descifra al ejecutar si le das la contraseña del vault.</p>`,a:'Una caja fuerte dentro del recetario.',code:'ansible-vault create group_vars/db/secretos.yml\nansible-playbook site.yml --ask-vault-pass'},
+play:{t:'Play',g:'Playbook',d:`<p>Un bloque que une <b>un grupo de hosts</b> con <b>una lista de tareas</b>. Un playbook puede tener varios plays: uno para la base de datos, otro para los web.</p>`,a:'Un acto de la obra: estos actores, estas escenas.',code:'- name: Base de datos\n  hosts: db\n  roles: [postgresql]\n\n- name: Web\n  hosts: web\n  roles: [nginx]'},
+task:{t:'Tasks',g:'Playbook',d:`<p>Cada tarea llama a un módulo con parámetros. Se ejecutan <b>en orden</b>; por defecto (estrategia <i>linear</i>) todos los hosts terminan la tarea 1 antes de empezar la 2.</p>`,a:'Los pasos numerados de la receta.',code:'- name: Copiar página\n  ansible.builtin.copy:\n    src: index.html\n    dest: /var/www/html/index.html\n    mode: "0644"'},
+module:null,
+handler:{t:'Handlers',g:'Playbook',d:`<p>Tareas especiales que solo corren si otra tarea las <b>notifica</b> y además hubo un cambio. Se ejecutan al final del play. Típico: reiniciar nginx solo si cambió su configuración.</p>`,a:'"Si cambiaste la receta del pastel, avisa al horno para que se reinicie". Si nada cambió, nadie toca el horno.',code:'tasks:\n  - name: Configurar nginx\n    ansible.builtin.template:\n      src: nginx.conf.j2\n      dest: /etc/nginx/nginx.conf\n    notify: Reiniciar nginx\n\nhandlers:\n  - name: Reiniciar nginx\n    ansible.builtin.service:\n      name: nginx\n      state: restarted'},
+tmpl:{t:'Templates Jinja2',g:'Playbook',d:`<p>Archivos de configuración con huecos <code>{{ variable }}</code>, condiciones y ciclos. Se rellenan <b>en el nodo de control</b> y se copian ya listos a cada host.</p>`,a:'Un formato de constancia con espacios para el nombre de cada alumno.',code:'# templates/nginx.conf.j2\nserver {\n  listen {{ nginx_port }};\n  server_name {{ sitio }};\n}'},
+cond:{t:'when y loop',g:'Playbook',d:`<p><code>when</code> ejecuta una tarea solo si se cumple una condición (por ejemplo, según la distribución). <code>loop</code> repite la tarea con varios valores.</p>`,a:'"Si es Ubuntu usa apt; si es Rocky usa dnf". "Crea estos 30 usuarios".',code:'- name: Crear usuarios\n  ansible.builtin.user:\n    name: "{{ item }}"\n  loop: [ana, luis, sofia]\n  when: ansible_os_family == "Debian"'},
+idem:{t:'Idempotencia',g:'Concepto clave',d:`<p>Los módulos comparan el estado actual con el deseado y <b>solo cambian lo necesario</b>. La primera ejecución reporta <code>changed</code>; la segunda, <code>ok</code>. Por eso un playbook se puede correr muchas veces sin miedo.</p>`,a:'Un termostato: si ya está a 22 °C, no hace nada.',code:'ansible-playbook site.yml           # changed=5\nansible-playbook site.yml           # changed=0\nansible-playbook site.yml --check --diff   # simulacro'},
+roles:{t:'Roles',g:'Reutilizar',d:`<p>Estructura estándar de carpetas (<code>tasks/</code>, <code>handlers/</code>, <code>templates/</code>, <code>defaults/</code>) para empaquetar una función completa, por ejemplo "nginx" o "postgresql", y reutilizarla.</p>`,a:'Un capítulo del recetario que puedes prestar a otra escuela.',code:'ansible-galaxy role init nginx\ntree nginx/'},
+coll:{t:'Collections',g:'Reutilizar',d:`<p>Paquetes que traen módulos, roles y plugins. Se instalan desde <b>Ansible Galaxy</b> o Automation Hub: <code>community.general</code>, <code>openstack.cloud</code>, <code>kubernetes.core</code>…</p>`,a:'Cajas de herramientas especializadas: la del electricista, la del plomero.',code:'ansible-galaxy collection install openstack.cloud\nansible-galaxy collection list'},
+adhoc:{t:'Comandos ad-hoc',g:'Uso rápido',d:`<p>Ejecutar un solo módulo sin escribir playbook. Útil para consultas rápidas o emergencias.</p>`,a:'Una orden de viva voz en lugar de una receta escrita.',code:'ansible all -m ping\nansible web -b -m apt -a "name=htop state=present"\nansible all -a "df -h /" -f 50'},
+/* nivel 5 */
+cli:{t:'ansible-playbook',g:'Nodo de control',d:`<p>El comando que arranca todo. Lee la configuración, el inventario y el playbook, y crea el gestor de tareas. Con <code>-v</code> a <code>-vvvv</code> ves cada vez más detalle (con -vvv ves los comandos SSH).</p>`,a:'El director levanta la batuta.',code:'ansible-playbook -i inventario.ini site.yml -vvv'},
+tqm:{t:'Task Queue Manager',g:'Nodo de control',d:`<p>El repartidor interno. Para cada tarea forma una cola de hosts y la reparte entre los <b>workers</b>, sin pasar nunca de <code>forks</code> procesos a la vez. La estrategia (<i>linear</i>, <i>free</i>) decide si espera a todos antes de la siguiente tarea.</p>`,a:'El coordinador que asigna cuadrillas a las casas, como máximo N a la vez.',code:'ansible-playbook site.yml -f 30\n# en el play:\nstrategy: free'},
+fork:{t:'Worker (proceso fork)',g:'Nodo de control',d:`<p>Un <b>proceso de Python</b> hijo que atiende a un host para una tarea. Cada uno consume memoria (del orden de decenas a ~100 MB según el módulo) y CPU para cifrar SSH. Por eso <b>forks</b> está limitado por la RAM y los núcleos del nodo de control.</p>`,a:'Cada trabajador de la cuadrilla: más trabajadores, más casas a la vez, pero hay que darles de comer (RAM).',code:'ps -ef --forest | grep ansible-playbook'},
+jinja:{t:'Jinja2',g:'Nodo de control',d:`<p>Antes de mandar la tarea, Ansible sustituye las variables (<code>{{ nginx_port }}</code>) y evalúa las condiciones <code>when</code>. Todo eso ocurre en el nodo de control.</p>`,a:'Llenar los huecos del formato antes de enviarlo.',code:'ansible web01 -m debug -a "msg={{ ansible_default_ipv4.address }}"'},
+zip:{t:'AnsiballZ',g:'Nodo de control',d:`<p>Ansible empaqueta el módulo y sus utilidades en <b>un solo script de Python</b> (un zip codificado dentro de un .py) con los argumentos de la tarea. Ese archivo es lo que viaja al host.</p>`,a:'Meter herramientas e instrucciones en una sola caja sellada.',code:'ANSIBLE_KEEP_REMOTE_FILES=1 ansible web01 -m ping -vvv\n# luego en web01: ls ~/.ansible/tmp/'},
+cp:{t:'SSH ControlMaster',g:'Transporte',d:`<p>La primera conexión SSH a cada host se queda abierta (<b>ControlPersist</b>) y las siguientes tareas la reutilizan por un socket local. Ahorra el costoso saludo criptográfico en cada tarea.</p>`,a:'Dejar la puerta entreabierta en vez de tocar el timbre en cada viaje.',code:'ls ~/.ansible/cp/\nssh -O check -S ~/.ansible/cp/<hash> web01'},
+recap:{t:'PLAY RECAP',g:'Resultado',d:`<p>Resumen final por host: <b>ok</b> (ya estaba bien), <b>changed</b> (se modificó), <b>unreachable</b>, <b>failed</b>, <b>skipped</b>. Si algún host falló, el comando regresa un código distinto de 0 (útil en CI).</p>`,a:'La boleta de calificaciones de cada servidor.',code:'PLAY RECAP *********************************\nweb01 : ok=4 changed=2 unreachable=0 failed=0\nweb02 : ok=4 changed=2 unreachable=0 failed=0'},
+cb:{t:'Callback plugins',g:'Resultado',d:`<p>Deciden cómo se muestran los resultados: en pantalla, en JSON, con tiempos por tarea (<code>profile_tasks</code>) o enviados a otro sistema. AWX usa uno para guardar cada evento en su base de datos.</p>`,a:'El narrador del partido.',code:'# ansible.cfg\n[defaults]\ncallbacks_enabled = ansible.posix.profile_tasks, ansible.posix.timer'},
+sshd:{t:'sshd en el host',g:'Nodo gestionado',d:`<p>El servidor SSH de siempre. Ansible entra con un usuario normal (por ejemplo <code>ansible</code>) usando una llave. No hay agente ni puerto extra.</p>`,a:'La puerta principal de la casa.',code:'journalctl -u ssh -f   # ver las conexiones de Ansible'},
+tmp:{t:'Directorio temporal',g:'Nodo gestionado',d:`<p>Sin pipelining, Ansible sube el AnsiballZ por SFTP/SCP a <code>~/.ansible/tmp/ansible-tmp-…/</code>, lo ejecuta y lo <b>borra</b> al terminar. No queda nada instalado.</p>`,a:'Una mesa de trabajo que se limpia al terminar.',code:'ls -la ~/.ansible/tmp/'},
+become:{t:'become (sudo)',g:'Nodo gestionado',d:`<p>Escalamiento de privilegios: el módulo se ejecuta como root (u otro usuario) mediante <code>sudo</code>, <code>su</code> o <code>doas</code>. Se activa con <code>become: true</code> o <code>-b</code>.</p>`,a:'Pedirle al portero la llave maestra.',code:'ansible web -b -m apt -a "name=nginx"\n# /etc/sudoers.d/ansible\nansible ALL=(ALL) NOPASSWD: ALL'},
+py:{t:'python3 del host',g:'Nodo gestionado',d:`<p>El intérprete del host ejecuta el AnsiballZ, que descomprime el módulo en memoria y lo corre. El módulo revisa el estado actual y solo cambia lo necesario.</p>`,a:'El albañil local que lee la caja sellada y hace el trabajo.',code:'ansible web01 -m setup -a "filter=ansible_python*"'},
+json:{t:'Resultado en JSON',g:'Nodo gestionado',d:`<p>El módulo imprime un JSON en stdout (<code>changed</code>, <code>failed</code>, <code>msg</code>…). SSH lo regresa al worker y el worker lo entrega al Task Queue Manager.</p>`,a:'El reporte de obra que regresa a la oficina.',code:'{"changed": true, "cache_updated": false,\n "stdout": "Setting up nginx (1.24.0)..."}'},
+/* nivel 6 */
+ui:{t:'Navegador y API REST',g:'Usuarios',d:`<p>Los usuarios lanzan <b>plantillas de trabajo</b> con un botón, sin acceso SSH a los servidores. Los sistemas externos (CI/CD, ServiceNow) usan la API REST.</p>`,a:'El cajero automático: sacas dinero sin entrar a la bóveda.',code:'awx job_templates launch "Desplegar web" --monitor'},
+gw:{t:'Platform gateway',g:'AAP',d:`<p>En AAP 2.5+ es la puerta única: inicio de sesión (LDAP, SAML), permisos (RBAC) y la interfaz web de todos los componentes. Mínimo documentado por VM: 16 GB RAM y 4 vCPU.</p>`,a:'La recepción con control de acceso del edificio.'},
+eda:{t:'Event-Driven Ansible',g:'AAP',d:`<p>Escucha eventos (alertas de monitoreo, webhooks, Kafka) y lanza playbooks automáticamente con <b>rulebooks</b>. Ejemplo: si un disco pasa del 90 %, limpiar logs.</p>`,a:'Un sensor de humo conectado al aspersor.',code:'- name: Disco lleno\n  condition: event.alert.labels.alertname == "DiscoLleno"\n  action:\n    run_job_template:\n      name: Limpiar logs'},
+ctrl:{t:'Automation controller',g:'Plano de control',d:`<p>El corazón de AWX/AAP: proyectos (repos Git), inventarios, credenciales, plantillas, horarios y aprobaciones. Mínimo de Red Hat para un nodo de control: <b>16 GB RAM, 4 vCPU, 80 GB de disco</b> y 3000 IOPS.</p>`,a:'La oficina central: guarda las recetas y decide quién cocina qué.',code:'awx projects list\nawx inventories list'},
+disp:{t:'Dispatcher y capacidad',g:'Plano de control',d:`<p>Cada nodo calcula su capacidad en forks: <b>por CPU</b> = núcleos × 4 y <b>por RAM</b> = (RAM MB − 2048) / 100. Un job consume <code>forks + 1</code>. El dispatcher solo manda un job a un nodo con capacidad libre; si no hay, el job espera en cola.</p>`,a:'El jefe de turno que no manda más pedidos a una cocina llena.',code:'awx instances list -f human\n# columnas: capacity, consumed_capacity'},
+pg:{t:'PostgreSQL',g:'Plano de control',d:`<p>Guarda todo: inventarios, credenciales cifradas y cada evento de cada job. Con miles de hosts la base de datos crece rápido; se recomienda disco rápido y limpiar el historial viejo.</p>`,a:'El archivo histórico de la fábrica.'},
+redis:{t:'Redis',g:'Plano de control',d:`<p>Caché y canal de mensajes entre los componentes (por ejemplo, para mostrar en vivo la salida de un job en el navegador).</p>`,a:'El pizarrón de avisos que todos miran.'},
+hub:{t:'Automation Hub',g:'Contenido',d:`<p>Repositorio privado de <b>collections</b> y de <b>execution environments</b> (imágenes de contenedor con ansible-core, Python y collections ya instalados). Mínimo documentado: 8 GB RAM, 2 vCPU.</p>`,a:'El almacén de herramientas aprobadas de la empresa.',code:'ansible-builder build -t mi-ee:1.0\npodman push mi-ee:1.0 hub.ejemplo.mx/mi-ee:1.0'},
+cred:{t:'Credenciales',g:'Seguridad',d:`<p>Llaves SSH, contraseñas de vault y tokens de nube se guardan <b>cifrados</b> y se inyectan al job en tiempo de ejecución. El usuario que lanza el job nunca ve la llave.</p>`,a:'El llavero que solo abre puertas, pero no deja copiar llaves.'},
+mesh:{t:'Automation mesh (receptor)',g:'Red',d:`<p>Red superpuesta entre el plano de control y los nodos de ejecución, sobre TCP (puerto 27199 por defecto). Permite llegar a redes remotas o DMZ a través de nodos intermedios.</p>`,a:'Una red de mensajeros que se pasan los paquetes de mano en mano.',code:'receptorctl --socket /var/run/receptor/receptor.sock status'},
+exec:{t:'Nodos de ejecución',g:'Ejecución',d:`<p>Donde de verdad corre <code>ansible-playbook</code>, dentro de un <b>execution environment</b> (contenedor con podman). Para gestionar más hosts a la vez se agregan nodos de ejecución: es la forma de escalar horizontalmente.</p>`,a:'Las cocinas: si hay muchos pedidos, abres otra cocina.',code:'podman ps   # en un nodo de ejecución durante un job'},
+execb:null,
+hop:{t:'Hop node',g:'Red',d:`<p>Nodo que solo <b>reenvía</b> tráfico del mesh hacia otra red (una sucursal, una DMZ). Casi no consume CPU.</p>`,a:'El puente que cruza el río hacia el otro barrio.'},
+hosts:{t:'Hosts gestionados',g:'Destino',d:`<p>Siguen sin agente: solo SSH/WinRM y Python. Lo que limita cuántos se atienden <b>a la vez</b> es la suma de forks de todos los nodos de ejecución.</p>`,a:'Los clientes: no importa qué cocina prepare su pedido.'},
+/* nivel 7 */
+main:{t:'Proceso principal',g:'Bajo nivel',d:`<p><code>ansible-playbook</code> es un programa de Python. Por eso el nodo de control necesita <b>Python 3.12+</b> con ansible-core 2.20/2.21 (Linux, macOS o WSL en Windows; Windows nativo no sirve como nodo de control).</p>`,a:'El director de orquesta en persona.',code:'python3 --version\npython3 -m pip install --user ansible-core\nansible --version'},
+wk:{t:'WorkerProcess × forks',g:'Bajo nivel',d:`<p>Usa <code>multiprocessing</code> para crear hasta <b>forks</b> procesos hijos. Cada uno es un proceso de Linux real con su propia memoria; con <code>forks=50</code> verás unos 50 procesos de python en <code>top</code>.</p>`,a:'Clones del director, cada uno dirigiendo a un músico.',code:'watch -n1 "pgrep -fc ansible-playbook"'},
+cm:{t:'Cliente OpenSSH',g:'Bajo nivel',d:`<p>Ansible usa el <code>ssh</code> del sistema con <b>ControlMaster/ControlPersist</b>. Cada conexión cifrada consume CPU; con cientos de forks el cifrado SSH se vuelve el cuello de botella de CPU.</p>`,a:'El túnel privado hacia cada casa.',code:'ansible web01 -m ping -vvv 2>&1 | grep "SSH: EXEC"'},
+net:{t:'Red TCP :22',g:'Bajo nivel',d:`<p>Latencia y ancho de banda importan mucho: con hosts lejanos (otra región, VPN) cada tarea tarda más por las idas y vueltas. Ahí ayudan pipelining, más forks o un nodo de ejecución cerca de los hosts.</p>`,a:'La carretera: no importa qué tan rápido sea el coche si la carretera está congestionada.'},
+pyz:{t:'python3 + AnsiballZ',g:'Bajo nivel',d:`<p>El script descomprime el módulo y sus <code>module_utils</code> en memoria y lo importa. Por eso el host necesita Python (3.9+ con ansible-core 2.20/2.21).</p>`,a:'Abrir la caja sellada y armar la herramienta.'},
+mod:{t:'El módulo trabaja',g:'Bajo nivel',d:`<p>El módulo <code>apt</code> consulta si nginx está instalado; si no, llama a <code>apt-get install</code>. Si ya estaba, no hace nada y responde <code>changed: false</code>. Esa comparación es la idempotencia.</p>`,a:'El albañil revisa antes de poner el ladrillo: si ya está, no pone otro.'},
+out:{t:'stdout en JSON',g:'Bajo nivel',d:`<p>Todo regresa como texto JSON por el mismo canal SSH. Después Ansible borra el directorio temporal. En el host no queda proceso ni agente.</p>`,a:'El reporte vuelve por el mismo túnel y la mesa queda limpia.'},
+pipe:{t:'Pipelining',g:'Optimización',d:`<p>Con <code>pipelining = True</code> el AnsiballZ se manda por la <b>entrada estándar</b> de python en lugar de subir un archivo: menos operaciones SSH por tarea y ejecuciones bastante más rápidas. Requiere que sudo no exija <code>requiretty</code>.</p>`,a:'Dictar las instrucciones por teléfono en lugar de mandar un sobre.',code:'[ssh_connection]\npipelining = True'},
+mito:{t:'ansible-pull',g:'Variante',d:`<p>Invierte el modelo: cada host clona un repo Git y ejecuta el playbook sobre sí mismo (por ejemplo con cron). Sirve para miles de equipos sin un nodo de control central, a cambio de instalar Ansible en cada uno.</p>`,a:'En vez de que el chef vaya a cada casa, cada casa descarga la receta y cocina sola.',code:'ansible-pull -U https://git.ejemplo.mx/infra.git local.yml'},
+cmpa:{t:'Ansible: push sin agente',g:'Comparación',d:`<p>El nodo de control <b>empuja</b> los cambios cuando tú decides. Nada que instalar ni actualizar en los hosts. Desventaja: el nodo de control hace todo el trabajo, así que su CPU, RAM y red limitan cuántos hosts atiende a la vez.</p>`,a:'Un técnico que visita las casas cuando lo llamas.'},
+cmpp:{t:'Puppet / Chef / Salt: con agente',g:'Comparación',d:`<p>Un <b>demonio</b> en cada host se conecta al servidor periódicamente (pull) y corrige desviaciones solo. Escala con muchos hosts porque el trabajo lo hace cada agente, pero hay que instalar y mantener ese agente.</p>`,a:'Un conserje que vive en cada edificio y revisa todo cada media hora.'}
+};
+INFO.inv=INFO.inventory;INFO.module=INFO.modules;INFO.execb=INFO.exec;
+
+/* ---------- helpers SVG ---------- */
+let G={};
+function B(id,x,y,w,h,t,s,c){
+  G[id]={x,y,w,h};
+  const cy=y+h/2, two=!!s;
+  return `<g class="bx ${c}" data-id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10"/>`+
+   `<text class="t" x="${x+w/2}" y="${two?cy-8:cy}" text-anchor="middle" dominant-baseline="central">${t}</text>`+
+   (two?`<text class="s" x="${x+w/2}" y="${cy+11}" text-anchor="middle" dominant-baseline="central">${s}</text>`:'')+`</g>`;
+}
+function C(id,x,y,w,h,label,c){
+  G[id]={x,y,w,h};
+  return `<g class="ct ${c}" data-id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16"/><text x="${x+14}" y="${y+20}">${label}</text></g>`;
+}
+function L(x1,y1,x2,y2){return `<path class="ln" d="M${x1} ${y1} L${x2} ${y2}" marker-end="url(#ar)"/>`}
+function svg(h,body){return `<svg viewBox="0 0 1000 ${h}" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="#9aa5b8" stroke-width="1.6"/></marker></defs><g id="lines"></g>${body}<g id="fx"></g></svg>`}
+function ctr(id){const g=G[id];return [g.x+g.w/2,g.y+g.h/2]}
+
+/* ---------- calculadora (nivel 3) ---------- */
+const CALC={vcpu:2,ram:4,mode:'cli',hosts:500,tasks:20,secs:3};
+const PRESETS=[
+ {n:'Laboratorio',vcpu:1,ram:2,mode:'cli'},
+ {n:'Pequeño',vcpu:2,ram:4,mode:'cli'},
+ {n:'Mediano',vcpu:4,ram:8,mode:'cli'},
+ {n:'Grande',vcpu:8,ram:16,mode:'cli'},
+ {n:'AAP mínimo',vcpu:4,ram:16,mode:'aap'},
+ {n:'AAP grande',vcpu:16,ram:64,mode:'aap'}
+];
+const HOSTSTEPS=[10,25,50,100,250,500,1000,2500,5000,10000];
+function capOf(vcpu,ram,mode){
+  const reserve=mode==='cli'?1024:2048;
+  const cpu=vcpu*4, mem=Math.max(0,Math.floor((ram*1024-reserve)/100));
+  return {cpu,mem,rec:Math.max(1,Math.min(cpu,mem)),max:Math.max(1,Math.max(cpu,mem))};
+}
+function fmtT(s){if(s<90)return Math.round(s)+' s';const m=s/60;if(m<90)return m.toFixed(m<10?1:0)+' min';return (m/60).toFixed(1)+' h'}
+function calcUI(){
+  return `<div class="calc"><div class="ctrls">
+   <div><div class="row"><label>Tipo de instalación</label></div><div class="seg" id="cMode"><button data-m="cli">ansible-core (CLI)</button><button data-m="aap">AWX / AAP</button></div></div>
+   <div class="row"><label>vCPU del nodo de control <span id="vCpu"></span></label><input type="range" id="iCpu" min="1" max="32" step="1"></div>
+   <div class="row"><label>RAM (GB) <span id="vRam"></span></label><input type="range" id="iRam" min="1" max="64" step="1"></div>
+   <div class="row"><label>Hosts en el inventario <span id="vHosts"></span></label><input type="range" id="iHosts" min="0" max="${HOSTSTEPS.length-1}" step="1"></div>
+   <div class="row"><label>Tareas en el playbook <span id="vTasks"></span></label><input type="range" id="iTasks" min="1" max="100" step="1"></div>
+   <div class="row"><label>Segundos por tarea (promedio) <span id="vSecs"></span></label><input type="range" id="iSecs" min="1" max="30" step="1"></div>
+   <div><div class="row"><label>Tamaños típicos</label></div><div class="presets" id="cPre">${PRESETS.map((p,i)=>`<button data-p="${i}">${p.n}</button>`).join('')}</div></div>
+  </div><div id="cOut"></div></div>`;
+}
+function calcInit(){
+  const $=id=>document.getElementById(id);
+  $('iCpu').value=CALC.vcpu;$('iRam').value=CALC.ram;$('iHosts').value=HOSTSTEPS.indexOf(CALC.hosts);$('iTasks').value=CALC.tasks;$('iSecs').value=CALC.secs;
+  $('iCpu').oninput=e=>{CALC.vcpu=+e.target.value;calcDraw()};
+  $('iRam').oninput=e=>{CALC.ram=+e.target.value;calcDraw()};
+  $('iHosts').oninput=e=>{CALC.hosts=HOSTSTEPS[+e.target.value];calcDraw()};
+  $('iTasks').oninput=e=>{CALC.tasks=+e.target.value;calcDraw()};
+  $('iSecs').oninput=e=>{CALC.secs=+e.target.value;calcDraw()};
+  document.querySelectorAll('#cMode button').forEach(b=>b.onclick=()=>{CALC.mode=b.dataset.m;calcDraw()});
+  document.querySelectorAll('#cPre button').forEach(b=>b.onclick=()=>{applyPreset(PRESETS[+b.dataset.p])});
+  calcDraw();
+}
+function applyPreset(p){Object.assign(CALC,{vcpu:p.vcpu,ram:p.ram,mode:p.mode});const c=document.getElementById('iCpu');if(c){c.value=CALC.vcpu;document.getElementById('iRam').value=CALC.ram;calcDraw()}}
+function calcDraw(){
+  const $=id=>document.getElementById(id);if(!$('cOut'))return;
+  $('vCpu').textContent=CALC.vcpu;$('vRam').textContent=CALC.ram+' GB';$('vHosts').textContent=CALC.hosts.toLocaleString('es-MX');$('vTasks').textContent=CALC.tasks;$('vSecs').textContent=CALC.secs+' s';
+  document.querySelectorAll('#cMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===CALC.mode));
+  const c=capOf(CALC.vcpu,CALC.ram,CALC.mode);
+  const f=Math.min(c.rec,CALC.hosts);
+  const tandas=Math.ceil(CALC.hosts/c.rec);
+  const tiempo=tandas*CALC.tasks*CALC.secs;
+  const tiempoMax=Math.ceil(CALC.hosts/c.max)*CALC.tasks*CALC.secs;
+  const t5=Math.ceil(CALC.hosts/5)*CALC.tasks*CALC.secs;
+  const hph=Math.floor(c.rec*3600/(CALC.tasks*CALC.secs));
+  const mx=Math.max(c.cpu,c.mem,1);
+  let warn='';
+  if(CALC.mode==='aap'&&(CALC.vcpu<4||CALC.ram<16))warn=`<div class="warn y"><b>Debajo del mínimo de AAP.</b> Red Hat pide al menos 4 vCPU y 16 GB de RAM por nodo de control o de ejecución. AWX en un laboratorio puede arrancar con menos, pero no es una configuración soportada.</div>`;
+  else if(CALC.mode==='cli'&&CALC.ram<2)warn=`<div class="warn y"><b>Muy justo.</b> Con 1 GB de RAM, el sistema operativo y unos cuantos forks apenas caben. Para un laboratorio, mejor 2 GB.</div>`;
+  else warn=`<div class="warn g">Pon <code>forks = ${c.rec}</code> en <code>ansible.cfg</code> (el valor por defecto es <b>5</b>, así que sin cambiarlo solo atenderías 5 hosts a la vez aunque tu servidor aguante más).</div>`;
+  const rows=PRESETS.map(p=>{const k=capOf(p.vcpu,p.ram,p.mode);const cur=p.vcpu===CALC.vcpu&&p.ram===CALC.ram&&p.mode===CALC.mode;return `<tr class="${cur?'cur':''}"><td>${p.n}</td><td>${p.mode==='cli'?'CLI':'AAP'}</td><td class="n">${p.vcpu}</td><td class="n">${p.ram} GB</td><td class="n">${k.rec}</td><td class="n">${k.max}</td><td class="n">${fmtT(Math.ceil(CALC.hosts/k.rec)*CALC.tasks*CALC.secs)}</td></tr>`}).join('');
+  $('cOut').innerHTML=`<div class="kpis">
+   <div class="kpi main"><div class="v">${c.rec}</div><div class="l">hosts <b>al mismo tiempo</b> (forks recomendados, el menor de CPU y RAM)</div></div>
+   <div class="kpi"><div class="v">${c.max}</div><div class="l">techo si casi todo es espera de red (forks por RAM)</div></div>
+   <div class="kpi"><div class="v">${fmtT(tiempo)}</div><div class="l">para ${CALC.hosts.toLocaleString('es-MX')} hosts en ${tandas.toLocaleString('es-MX')} tandas (con el techo: ${fmtT(tiempoMax)})</div></div>
+  </div>
+  <div class="bars">
+   <div class="bar"><span>Límite por CPU<br><small style="color:var(--muted)">${CALC.vcpu} × 4</small></span><div class="tr"><div class="fi" style="width:${c.cpu/mx*100}%;background:#159c74"></div></div><b>${c.cpu}</b></div>
+   <div class="bar"><span>Límite por RAM<br><small style="color:var(--muted)">(${CALC.ram*1024} − ${CALC.mode==='cli'?1024:2048}) / 100</small></span><div class="tr"><div class="fi" style="width:${c.mem/mx*100}%;background:#2f6fd0"></div></div><b>${c.mem}</b></div>
+   <div class="bar"><span>Default de Ansible</span><div class="tr"><div class="fi" style="width:${5/mx*100}%;background:#9aa5b8"></div></div><b>5</b></div>
+   <div style="font-size:12.5px;color:var(--muted);margin-top:8px">Con forks=5 el mismo trabajo tardaría <b>${fmtT(t5)}</b>. Al ritmo recomendado se completan unos <b>${hph.toLocaleString('es-MX')} hosts por hora</b> con este playbook.</div>
+  </div>
+  ${warn}
+  <table class="ptable"><thead><tr><th>Tamaño</th><th>Tipo</th><th>vCPU</th><th>RAM</th><th>A la vez</th><th>Techo</th><th>Tiempo*</th></tr></thead><tbody>${rows}</tbody></table>
+  <div style="font-size:11.5px;color:var(--muted);margin-top:6px">*Para el inventario y el playbook que elegiste. Estimación con la estrategia <i>linear</i>: tandas × tareas × segundos por tarea. Es una guía para dimensionar; mide con <code>profile_tasks</code> en tu entorno.</div>`;
+  if(lv===2)showCalcSide(c);
+}
+function showCalcSide(c){
+  side.innerHTML=`<span class="tag">Dimensionamiento</span><h3>¿Cuántos hosts a la vez?</h3>
+  <p>Ansible no tiene un límite de hosts en el inventario: puedes tener 10 o 10,000. Lo que el servidor limita es cuántos atiende <b>al mismo tiempo</b>, y eso es el número de <b>forks</b>.</p>
+  <p><b>Por CPU:</b> 4 forks por núcleo.<br><b>Por RAM:</b> ~100 MB por fork, después de reservar memoria para el sistema (1 GB en CLI; 2 GB en AWX/AAP, que corre más servicios).</p>
+  <p>Son las fórmulas que usa AWX/AAP para calcular la capacidad de cada nodo; para ansible-core en la terminal sirven como regla práctica.</p>
+  <div class="analog"><b>Para clase:</b> forks son las cajas abiertas del súper. Puedes tener 1,000 clientes en la fila (inventario), pero solo se atienden tantos como cajas haya, y abrir cajas cuesta personal (RAM) y espacio (CPU).</div>`+
+  codeBlock(`# Requisitos del nodo de control (CLI)\n# Linux / macOS / WSL · Python 3.12+ (ansible-core 2.20/2.21)\npython3 -m pip install --user ansible-core\n\n# ansible.cfg\n[defaults]\nforks = ${c.rec}\n\n[ssh_connection]\npipelining = True`);
+  bindCopy();
+}
+
+/* ---------- simulación (nivel 4) ---------- */
+const TASKS=[
+ {n:'Gathering Facts',d:2.4},
+ {n:'Instalar nginx',d:3.2},
+ {n:'Plantilla nginx.conf',d:1.0},
+ {n:'Habilitar servicio',d:0.9},
+ {n:'Reiniciar nginx (handler)',d:1.2,handler:true}
+];
+const SIM={H:24,forks:5,strategy:'linear',serial:0,fail:false,run:0,hosts:[],queue:[],running:[],batches:[],bi:0,cur:0,clock:0,timer:null,slots:[],busy:false,sel:null};
+function mkHosts(){
+  SIM.hosts=[];for(let i=0;i<SIM.H;i++){const f=i===6?2.4:0.75+((i*37)%10)/16;SIM.hosts.push({i,n:'web'+String(i+1).padStart(2,'0'),f,res:[],cur:null,dead:false,notify:false,down:false})}
+}
+function slog(m,c){const L=document.getElementById('log');if(!L)return;L.innerHTML+=`<div class="${c||''}">${m}</div>`;L.scrollTop=1e9}
+function simStop(){if(SIM.timer){clearInterval(SIM.timer);SIM.timer=null}SIM.busy=false}
+function simReset(keepRun){
+  simStop();if(!keepRun)SIM.run=0;mkHosts();SIM.queue=[];SIM.running=[];SIM.clock=0;SIM.slots=new Array(SIM.forks).fill(null);
+  const L=document.getElementById('log');if(L){L.innerHTML='';slog(`Inventario: ${SIM.H} servidores web · forks=${SIM.forks} · strategy=${SIM.strategy}${SIM.serial?' · serial='+SIM.serial:''}`,'in')}
+  drawSim();
+}
+function simStart(){
+  if(SIM.busy)return;
+  simReset(true);SIM.run++;
+  SIM.hosts.forEach(h=>{h.down=SIM.fail&&h.i===5});
+  const hs=SIM.hosts.slice();SIM.batches=[];const sz=SIM.serial||hs.length;
+  for(let i=0;i<hs.length;i+=sz)SIM.batches.push(hs.slice(i,i+sz));
+  SIM.bi=0;SIM.busy=true;
+  slog(`$ ansible-playbook -i inventario.ini web.yml -f ${SIM.forks}   (ejecución #${SIM.run})`);
+  startBatch();
+  SIM.timer=setInterval(simTick,40);
+}
+function startBatch(){
+  const b=SIM.batches[SIM.bi];
+  slog(`PLAY [webservers]${SIM.serial?` · tanda ${SIM.bi+1}/${SIM.batches.length} (${b.length} hosts)`:''} ****`,'hd');
+  if(SIM.strategy==='linear'){SIM.cur=0;enqueueTask(0)}
+  else{SIM.queue=b.filter(h=>!h.dead).map(h=>({h,t:0}))}
+}
+function enqueueTask(t){
+  const b=SIM.batches[SIM.bi];
+  SIM.queue=b.filter(h=>!h.dead&&(!TASKS[t].handler||h.notify)).map(h=>({h,t}));
+  if(TASKS[t].handler&&!SIM.queue.length){slog(`RUNNING HANDLER: ningún host notificó cambios, no se ejecuta`,'in');return}
+  slog(`${TASKS[t].handler?'RUNNING HANDLER':'TASK'} [${TASKS[t].n}] ****`,'hd');
+}
+function dur(h,t){return h.down?3:TASKS[t].d*h.f}
+function fill(){
+  while(SIM.running.length<SIM.forks&&SIM.queue.length){
+    const it=SIM.queue.shift();if(it.h.dead)continue;
+    it.rem=dur(it.h,it.t);it.slot=SIM.slots.indexOf(null);SIM.slots[it.slot]=it;it.h.cur=it.t;SIM.running.push(it);
+  }
+}
+function finish(it){
+  const h=it.h,t=it.t;h.cur=null;SIM.slots[it.slot]=null;
+  let r;
+  if(h.down){r='unreach';h.dead=true;slog(`fatal: [${h.n}]: UNREACHABLE! ssh: connect to host ${h.n} port 22: Connection timed out`,'er')}
+  else{
+    if(t===0)r='ok';
+    else if(TASKS[t].handler)r='changed';
+    else r=SIM.run===1?'changed':'ok';
+    if(t===2&&r==='changed')h.notify=true;
+    slog(`${r==='changed'?'changed':'ok'}: [${h.n}]${SIM.strategy==='free'?' '+TASKS[t].n:''}`,r==='changed'?'ch':'ok');
+  }
+  h.res[t]=r;
+  if(SIM.strategy==='free'&&!h.dead){let n=t+1;if(n<TASKS.length&&TASKS[n].handler&&!h.notify){h.res[n]='skip';n++}if(n<TASKS.length)SIM.queue.push({h,t:n})}
+}
+function simTick(){
+  SIM.clock+=0.1;
+  SIM.running.forEach(r=>r.rem-=0.1);
+  const done=SIM.running.filter(r=>r.rem<=0.0001);SIM.running=SIM.running.filter(r=>r.rem>0.0001);
+  done.forEach(finish);
+  fill();
+  if(!SIM.running.length&&!SIM.queue.length){
+    if(SIM.strategy==='linear'&&SIM.cur<TASKS.length-1){
+      SIM.cur++;
+      if(TASKS[SIM.cur].handler){SIM.batches[SIM.bi].forEach(h=>{if(!h.dead&&!h.notify)h.res[SIM.cur]='skip'})}
+      enqueueTask(SIM.cur);fill();
+    }
+    if(!SIM.running.length&&!SIM.queue.length){
+      SIM.bi++;
+      if(SIM.bi<SIM.batches.length){startBatch();fill()}
+      else{simEnd()}
+    }
+  }
+  drawSim();
+}
+function simEnd(){
+  simStop();
+  slog('PLAY RECAP ****','hd');
+  let tc=0,tf=0;
+  SIM.hosts.forEach(h=>{const ok=h.res.filter(r=>r==='ok'||r==='changed').length,ch=h.res.filter(r=>r==='changed').length,un=h.res.filter(r=>r==='unreach').length;tc+=ch;tf+=un;
+    if(SIM.H<=24||un)slog(`${h.n.padEnd(6)} : ok=${ok} changed=${ch} unreachable=${un} failed=0`,un?'er':(ch?'ch':'ok'))});
+  slog(`Tiempo total: ${SIM.clock.toFixed(1)} s con forks=${SIM.forks}${tc===0?' · ningún cambio: el playbook es idempotente':''}`,'in');
+  drawSim();
+}
+function simUI(){
+  return `<div class="simbar">
+   <label>forks <input type="range" id="sF" min="1" max="48" step="1" value="${SIM.forks}" style="width:110px"><b id="sFv">${SIM.forks}</b></label>
+   <label>hosts <select id="sH">${[12,24,48].map(n=>`<option ${n===SIM.H?'selected':''}>${n}</option>`).join('')}</select></label>
+   <label>strategy <select id="sS"><option ${SIM.strategy==='linear'?'selected':''}>linear</option><option ${SIM.strategy==='free'?'selected':''}>free</option></select></label>
+   <label>serial <select id="sR">${[0,4,8,12].map(n=>`<option value="${n}" ${n===SIM.serial?'selected':''}>${n||'—'}</option>`).join('')}</select></label>
+   <label><input type="checkbox" id="sX" ${SIM.fail?'checked':''}> web06 caído</label>
+   <button class="btn primary" id="sGo">▶ Ejecutar playbook</button><button class="btn" id="sZ">Reiniciar</button>
+   <span class="q" id="clock"></span></div>
+  <div id="simsvg"></div><div id="log"></div>`;
+}
+function simBind(){
+  const $=id=>document.getElementById(id);
+  $('sF').oninput=e=>{SIM.forks=+e.target.value;$('sFv').textContent=SIM.forks;simReset()};
+  $('sH').onchange=e=>{SIM.H=+e.target.value;simReset()};
+  $('sS').onchange=e=>{SIM.strategy=e.target.value;simReset()};
+  $('sR').onchange=e=>{SIM.serial=+e.target.value;simReset()};
+  $('sX').onchange=e=>{SIM.fail=e.target.checked;simReset()};
+  $('sGo').onclick=simStart;$('sZ').onclick=()=>simReset();
+}
+function setSim(o){Object.assign(SIM,o);const s=document.getElementById('sF');if(!s)return;s.value=SIM.forks;document.getElementById('sFv').textContent=SIM.forks;document.getElementById('sH').value=SIM.H;document.getElementById('sS').value=SIM.strategy;document.getElementById('sR').value=SIM.serial;document.getElementById('sX').checked=SIM.fail}
+const RC={ok:'#16a34a',changed:'#f59e0b',unreach:'#dc2626',skip:'#cbd5e1'};
+function drawSim(){
+  const el=document.getElementById('simsvg');if(!el)return;
+  let b='';
+  // nodo de control con slots
+  b+=`<g class="ct ccp"><rect x="10" y="8" width="980" height="104" rx="16"/><text x="24" y="30">Nodo de control · ${SIM.forks} fork${SIM.forks>1?'s':''} = ${SIM.forks} host${SIM.forks>1?'s':''} a la vez</text></g>`;
+  const n=SIM.forks,gap=4,sw=Math.min(60,(950-gap*(n-1))/n);
+  for(let i=0;i<n;i++){
+    const x=25+i*(sw+gap),it=SIM.slots[i];
+    b+=`<rect x="${x}" y="44" width="${sw}" height="52" rx="6" fill="${it?'#fff4dd':'#f1f3f8'}" stroke="${it?'#d08a12':'#d5dae4'}" stroke-width="1.4"/>`;
+    if(it&&sw>=30)b+=`<text x="${x+sw/2}" y="66" font-size="${sw>=48?12:10}" font-weight="700" text-anchor="middle" fill="#6b4204">${it.h.n}</text><text x="${x+sw/2}" y="83" font-size="10" text-anchor="middle" fill="#94600d">T${it.t+1}</text>`;
+    else if(it)b+=`<circle cx="${x+sw/2}" cy="70" r="${Math.min(6,sw/2-1)}" fill="#f59e0b"/>`;
+  }
+  // hosts
+  const cols=SIM.H>24?12:8,rows=Math.ceil(SIM.H/cols),cw=(980-(cols-1)*8)/cols,ch=Math.min(78,(300-(rows-1)*8)/rows);
+  SIM.hosts.forEach((h,k)=>{
+    const x=10+(k%cols)*(cw+8),y=130+Math.floor(k/cols)*(ch+8);
+    const st=h.dead?'dead':(h.cur!==null?'run':(h.res.length&&(h.res.length>=TASKS.length||(!SIM.busy))?'done':'idle'));
+    const fill=h.dead?'#fee2e2':h.cur!==null?'#fff4dd':st==='done'&&h.res.length?'#ecfdf3':'#fff';
+    const stroke=h.dead?'#dc2626':h.cur!==null?'#d08a12':h.down?'#dc2626':'#c9d1de';
+    b+=`<g class="hst ${h.cur!==null?'run':''}" data-h="${k}"><rect class="box" x="${x}" y="${y}" width="${cw}" height="${ch}" rx="8" fill="${fill}" stroke="${SIM.sel===k?'#f59e0b':stroke}" stroke-width="${SIM.sel===k?3:1.4}"/>`;
+    b+=`<text x="${x+8}" y="${y+Math.min(18,ch/2)}" font-size="${cw>100?13:11}" font-weight="700" fill="#0f172a">${h.n}</text>`;
+    const sq=Math.min(14,(cw-16-4*4)/5),sy=y+ch-sq-7;
+    if(ch>30)for(let t=0;t<TASKS.length;t++){const r=h.res[t];const c=r?RC[r]:(h.cur===t?'#fcd34d':'#e5e9f2');b+=`<rect x="${x+8+t*(sq+4)}" y="${sy}" width="${sq}" height="${sq}" rx="3" fill="${c}"/>`}
+    if(h.dead&&cw>80)b+=`<text x="${x+cw-8}" y="${y+Math.min(18,ch/2)}" font-size="10" text-anchor="end" fill="#dc2626" font-weight="700">UNREACHABLE</text>`;
+    b+=`</g>`;
+  });
+  const H=130+rows*(ch+8)+30;
+  b+=`<g font-size="11.5" fill="#5b6476"><rect x="10" y="${H-16}" width="11" height="11" rx="2" fill="#16a34a"/><text x="26" y="${H-6}">ok</text><rect x="60" y="${H-16}" width="11" height="11" rx="2" fill="#f59e0b"/><text x="76" y="${H-6}">changed</text><rect x="140" y="${H-16}" width="11" height="11" rx="2" fill="#dc2626"/><text x="156" y="${H-6}">unreachable</text><rect x="240" y="${H-16}" width="11" height="11" rx="2" fill="#cbd5e1"/><text x="256" y="${H-6}">skipped</text><text x="350" y="${H-6}">Cuadros = tareas: facts · instalar · plantilla · servicio · handler</text></g>`;
+  el.innerHTML=`<svg viewBox="0 0 1000 ${H}" xmlns="http://www.w3.org/2000/svg">${b}</svg>`;
+  const cl=document.getElementById('clock');if(cl)cl.textContent=`tiempo: ${SIM.clock.toFixed(1)} s · en curso: ${SIM.running.length}/${SIM.forks}`;
+  el.querySelectorAll('[data-h]').forEach(g=>g.onclick=()=>{SIM.sel=+g.dataset.h;showHost(SIM.sel);drawSim()});
+}
+function showHost(k){
+  const h=SIM.hosts[k];if(!h)return;
+  side.innerHTML=`<span class="tag">Host gestionado</span><h3>${h.n}</h3><p>${h.down?'<b style="color:#dc2626">Apagado:</b> Ansible espera el timeout de SSH, lo marca UNREACHABLE y sigue con los demás. No detiene el play.':h.f>2?'<b>Host lento</b> (disco o red lentos). Con la estrategia <i>linear</i> todos los demás lo esperan al final de cada tarea; con <i>free</i> no.':'Host normal.'}</p><p>`+TASKS.map((t,i)=>`${t.n}: <b>${h.res[i]||(h.cur===i?'corriendo…':'—')}</b>`).join('<br>')+`</p>`+codeBlock(`ansible ${h.n} -m ping\nansible-playbook web.yml --limit ${h.n}`);
+  bindCopy();
+}
+
+/* ---------- niveles ---------- */
+const LV=[
+{n:'Panorama',h:'1 · Panorama: automatizar sin instalar nada en los servidores',p:'Desde una sola máquina, Ansible configura cientos de servidores por SSH describiendo el estado que quieres.',
+ draw(){return svg(570,
+  B('dev',60,15,250,60,'Tú / tu equipo','ansible-playbook','user')+B('git',375,15,250,60,'Git + CI/CD','playbooks versionados','user')+B('awx',690,15,250,60,'AWX / AAP','web, API, horarios','user')+
+  L(185,77,330,118)+L(500,77,500,118)+L(815,77,670,118)+
+  C('ctrlnode',130,120,740,160,'Nodo de control · Linux + Python 3.12+ · aquí está todo Ansible','ctr')+
+  B('inventory',150,155,165,64,'Inventario','qué hosts','ident')+B('playbook',330,155,165,64,'Playbooks','qué estado','comp')+B('modules',510,155,165,64,'Módulos','cómo hacerlo','sto')+B('cfg',690,155,160,64,'ansible.cfg','forks = 5','infra')+
+  `<text x="500" y="262" text-anchor="middle" font-size="12" fill="#a51b1f">sin base de datos ni demonios: es un programa de línea de comandos</text>`+
+  L(500,282,500,300)+
+  B('ssh',300,302,400,56,'SSH · WinRM · APIs','sin agentes','net')+
+  L(400,360,250,378)+L(470,360,420,378)+L(530,360,580,378)+L(600,360,750,378)+
+  C('managed',10,380,980,180,'Nodos gestionados: no se les instala nada de Ansible','cnt2')+
+  B('linux',30,415,225,80,'Servidores Linux','SSH + Python 3.9+','os')+B('win',270,415,225,80,'Windows','WinRM/SSH + PowerShell','os')+B('netdev',510,415,225,80,'Routers y switches','SSH / API, sin Python','os')+B('cloud',750,415,225,80,'Nubes y APIs','OpenStack, AWS, K8s','os')+
+  `<text x="500" y="535" text-anchor="middle" font-size="12" fill="#0f7a5a">el inventario puede tener miles; cuántos se atienden a la vez lo decide forks</text>`)},
+ steps:[
+  {hl:[],t:'Ansible automatiza la configuración de servidores. Escribes <b>qué estado quieres</b> y Ansible se conecta a cada máquina para dejarla así. Haz clic en cualquier caja para ver su ficha.'},
+  {hl:['dev','git','awx'],t:'Se usa desde la terminal, desde un pipeline de CI/CD o desde una interfaz web (AWX / Ansible Automation Platform).'},
+  {hl:['inventory','playbook','modules','cfg'],t:'Todo Ansible vive en <b>un solo nodo de control</b>: el inventario (a quién), los playbooks (qué) y los módulos (cómo). No necesita base de datos ni servicios corriendo.'},
+  {hl:['ssh'],flow:['playbook','ssh','linux'],t:'Es <b>agentless</b>: entra por SSH (o WinRM en Windows), hace el trabajo y se va. Diferencia con Puppet o Chef, que necesitan un agente instalado en cada servidor.'},
+  {hl:['linux','win','netdev','cloud'],t:'Puede gestionar Linux, Windows, equipos de red y APIs de nube (incluso crear VMs en OpenStack o desplegar en Kubernetes).'},
+  {hl:['cfg','ctrlnode'],t:'La pregunta de capacidad: el inventario no tiene límite, pero el nodo de control atiende a la vez solo tantos hosts como <b>forks</b> (5 por defecto). Eso depende de su CPU y RAM: lo vemos en el <b>nivel 3</b>.'}
+ ]},
+{n:'Componentes',h:'2 · Componentes: inventario, playbooks, roles y collections',p:'Las piezas con las que se escribe la automatización.',
+ draw(){return svg(580,
+  B('inv2',20,20,225,64,'Inventario','hosts y grupos','ident')+B('vars2',265,20,225,64,'Variables','group_vars · host_vars','ident')+B('facts2',510,20,225,64,'Facts','datos de cada host','ident')+B('vault2',755,20,225,64,'Vault','secretos cifrados','ident')+
+  L(500,86,500,106)+
+  C('pb2',20,108,960,300,'Playbook: site.yml','ctr')+
+  B('play2',40,140,290,62,'Play','hosts: web','comp')+B('task2',355,140,290,62,'Tasks','pasos en orden','comp')+B('module2',670,140,290,62,'Módulos','apt, copy, service…','sto')+
+  L(332,171,353,171)+L(647,171,668,171)+
+  B('handler2',40,222,290,62,'Handlers','solo si hubo cambio','comp')+B('tmpl2',355,222,290,62,'Templates Jinja2','{{ variables }}','comp')+B('cond2',670,222,290,62,'when / loop','condiciones y ciclos','comp')+
+  B('idem2',40,306,920,82,'Idempotencia','correrlo 10 veces deja el mismo resultado: 1.ª vez changed, después ok','other')+
+  B('roles2',20,428,305,64,'Roles','paquetes reutilizables','sto')+B('coll2',347,428,305,64,'Collections','Galaxy · Automation Hub','sto')+B('adhoc2',675,428,305,64,'Comandos ad-hoc','ansible all -m ping','user')+
+  B('cfg2',20,512,960,52,'ansible.cfg','forks · usuario remoto · pipelining · rutas','infra'))},
+ steps:[
+  {hl:[],t:'Estas son las piezas con las que se escribe Ansible. Todas son <b>archivos de texto</b> (YAML, INI, Jinja2) que se guardan en Git.'},
+  {hl:['inv2','vars2'],t:'El <b>inventario</b> dice qué hosts hay y en qué grupos; las <b>variables</b> por grupo o por host personalizan cada uno.'},
+  {hl:['facts2'],t:'Los <b>facts</b> se descubren al empezar: sistema operativo, IPs, RAM. Se usan en condiciones y plantillas.'},
+  {hl:['play2','task2','module2'],flow:['play2','task2','module2'],t:'Un <b>play</b> une un grupo de hosts con una lista de <b>tareas</b>; cada tarea llama a un <b>módulo</b> con parámetros.'},
+  {hl:['handler2','tmpl2','cond2'],t:'<b>Handlers</b> para reiniciar solo si algo cambió, <b>templates</b> para generar configuraciones y <b>when/loop</b> para condiciones y repeticiones.'},
+  {hl:['idem2'],t:'La idea más importante: <b>idempotencia</b>. Los módulos describen un estado, no un comando; si el host ya está bien, no se toca.'},
+  {hl:['roles2','coll2'],t:'Para reutilizar: <b>roles</b> (tu propio paquete de tareas) y <b>collections</b> (módulos y roles de la comunidad o de fabricantes).'},
+  {hl:['adhoc2','cfg2','vault2'],t:'Y alrededor: comandos <b>ad-hoc</b> para consultas rápidas, <b>Vault</b> para secretos y <b>ansible.cfg</b> para ajustar el comportamiento, incluido <code>forks</code>.'}
+ ]},
+{n:'Recursos y capacidad',h:'3 · Recursos mínimos y cuántos hosts a la vez',p:'Mueve los controles: la capacidad sale de dos límites, CPU y RAM del nodo de control.',custom:'calc',
+ steps:[
+  {preset:1,t:'<b>Mínimos de ansible-core (CLI):</b> Linux, macOS o WSL con <b>Python 3.12+</b>. No hay un mínimo oficial de RAM; en la práctica 1 vCPU y 2 GB alcanzan para un laboratorio. Los hosts solo necesitan SSH y Python 3.9+.'},
+  {preset:1,t:'La capacidad son los <b>forks</b>: hosts atendidos a la vez. Regla de AWX/AAP: <b>4 por núcleo</b> y <b>~100 MB de RAM por fork</b>. Gana el límite más bajo. Con 2 vCPU y 4 GB: 8 por CPU, 30 por RAM → <b>8 a la vez</b>.'},
+  {preset:2,t:'<b>Gestionados ≠ simultáneos.</b> Un servidor de 4 vCPU y 8 GB atiende 16 hosts a la vez, pero con 500 en el inventario simplemente hace 32 tandas. Mueve "Hosts en el inventario" y mira cómo cambia el tiempo, no la capacidad.'},
+  {preset:3,t:'Si las tareas son casi todo espera de red (paquetes, APIs), la CPU está ociosa y se puede subir hacia el <b>techo por RAM</b>. Si son pesadas en CPU (plantillas grandes, muchos facts), quédate en el número por CPU.'},
+  {preset:4,t:'<b>AWX / AAP</b> corre más servicios (web, PostgreSQL, Redis), así que reserva 2 GB y Red Hat exige como mínimo <b>4 vCPU, 16 GB de RAM y 60–80 GB de disco</b> por nodo. Con eso: 16 forks por CPU y ~143 por RAM.'},
+  {preset:5,t:'Para miles de hosts no se agranda un solo servidor sin fin: se agregan <b>nodos de ejecución</b> y sus capacidades se suman (nivel 6). Y siempre: cambia <code>forks</code> en ansible.cfg, porque el default es 5.'}
+ ]},
+{n:'Simulación forks',h:'4 · Simulación: forks, estrategias y tandas',p:'Ejecuta el mismo playbook sobre varios servidores y observa qué cambia con forks, strategy y serial.',custom:'sim',
+ steps:[
+  {sim:{forks:5,H:24,strategy:'linear',serial:0,fail:false},run:1,t:'Con <b>forks = 5</b> (valor por defecto) Ansible atiende solo 5 hosts a la vez: arriba ves los 5 "carriles" del nodo de control. Presiona <b>Ejecutar playbook</b> y mira el tiempo total.'},
+  {sim:{forks:24,H:24,strategy:'linear',serial:0,fail:false},run:1,t:'Ahora <b>forks = 24</b>: todos a la vez y tarda mucho menos. Pero fíjate en <b>web07</b>, que es lento: con la estrategia <i>linear</i> todos lo esperan antes de pasar a la siguiente tarea.'},
+  {sim:{forks:24,H:24,strategy:'free',serial:0,fail:false},run:1,t:'Con <b>strategy: free</b> cada host avanza a su ritmo y los rápidos terminan sin esperar a web07. Útil cuando las tareas no dependen unas de otras entre hosts.'},
+  {sim:{forks:8,H:24,strategy:'linear',serial:8,fail:false},run:1,t:'<b>serial: 8</b> hace un despliegue por tandas (rolling update): termina el play completo en 8 servidores antes de tocar los siguientes. Así nunca se reinician todos a la vez.'},
+  {sim:{forks:12,H:24,strategy:'linear',serial:0,fail:true},run:1,t:'<b>web06 está apagado.</b> Ansible espera el timeout de SSH, lo marca <b>UNREACHABLE</b> y continúa con los demás. Al final el PLAY RECAP lo reporta.'},
+  {sim:{forks:24,H:24,strategy:'linear',serial:0,fail:false},run:2,t:'<b>Segunda ejecución:</b> todo sale <b>ok</b> (verde), nada cambia y el handler no se dispara. Eso es la idempotencia en acción.'}
+ ]},
+{n:'Viaje de una tarea',h:'5 · El viaje de una tarea: de ansible-playbook al host y de regreso',p:'Qué pasa por dentro cuando se ejecuta "Instalar nginx" en web01.',
+ draw(){return svg(540,
+  C('ctl5',20,15,560,510,'Nodo de control','ctr')+
+  B('cli5',40,45,250,56,'ansible-playbook','site.yml -f 20','user')+B('cfg5',310,45,250,56,'ansible.cfg','forks, pipelining','infra')+
+  B('inv5',40,125,250,56,'Inventario + vars','web01 → 10.0.0.11','ident')+B('tqm5',310,125,250,56,'Task Queue Manager','reparte hosts','comp')+
+  B('fork5',40,205,250,56,'Worker (fork)','1 proceso por host','comp')+B('jinja5',310,205,250,56,'Jinja2','sustituye {{ vars }}','comp')+
+  B('zip5',40,285,250,56,'AnsiballZ','módulo apt en un .py','sto')+B('cp5',310,285,250,56,'SSH ControlMaster','conexión reutilizada','net')+
+  B('handler5',40,365,250,56,'Handlers','al final del play','comp')+B('recap5',310,365,250,56,'PLAY RECAP','ok · changed · failed','user')+
+  B('cb5',40,445,520,56,'Callback','imprime cada resultado en pantalla','infra')+
+  C('tgt5',620,15,360,510,'Nodo gestionado: web01','cnt2')+
+  B('sshd5',640,45,320,60,'sshd','usuario ansible','net')+B('tmp5',640,135,320,60,'~/.ansible/tmp/','AnsiballZ_apt.py','sto')+B('become5',640,225,320,60,'become: sudo','pasa a root','ident')+B('py5',640,315,320,60,'python3','ejecuta el módulo','os')+B('json5',640,405,320,60,'JSON por stdout','{"changed": true}','os'))},
+ steps:[
+  {hl:['cli5','cfg5'],t:'<b>1.</b> Ejecutas <code>ansible-playbook</code>. Lee <code>ansible.cfg</code>: aquí se fija cuántos forks usar.'},
+  {hl:['cli5','inv5'],flow:['cli5','inv5'],t:'<b>2.</b> Carga el inventario y las variables, y resuelve qué hosts entran en el play.'},
+  {hl:['inv5','tqm5'],flow:['inv5','tqm5'],t:'<b>3.</b> El <b>Task Queue Manager</b> arma la cola de hosts para la tarea actual.'},
+  {hl:['tqm5','fork5'],flow:['tqm5','fork5'],t:'<b>4.</b> Lanza hasta <b>forks</b> procesos <b>worker</b>; cada uno toma un host. Aquí se consume la RAM y la CPU del nodo de control.'},
+  {hl:['fork5','jinja5'],flow:['fork5','jinja5'],t:'<b>5.</b> El worker evalúa <code>when</code> y sustituye variables con <b>Jinja2</b>. Todo en el nodo de control.'},
+  {hl:['jinja5','zip5'],flow:['jinja5','zip5'],t:'<b>6.</b> Empaqueta el módulo <code>apt</code> y sus argumentos en un solo script: <b>AnsiballZ</b>.'},
+  {hl:['zip5','cp5','sshd5'],flow:['zip5','cp5','sshd5'],t:'<b>7.</b> Abre (o reutiliza) la conexión <b>SSH</b> con web01.'},
+  {hl:['sshd5','tmp5'],flow:['sshd5','tmp5'],t:'<b>8.</b> Sube el script a <code>~/.ansible/tmp/</code> (con <i>pipelining</i> se salta este paso y lo manda por stdin).'},
+  {hl:['tmp5','become5','py5'],flow:['tmp5','become5','py5'],t:'<b>9.</b> Lo ejecuta con <b>sudo</b> usando el <b>python3</b> del host. El módulo revisa si nginx ya está; si no, lo instala.'},
+  {hl:['py5','json5'],flow:['py5','json5'],t:'<b>10.</b> El módulo imprime un <b>JSON</b> con el resultado y se borra el directorio temporal.'},
+  {hl:['json5','cp5','fork5','tqm5'],flow:['json5','cp5','fork5','tqm5'],t:'<b>11.</b> El JSON regresa por SSH al worker y de ahí al Task Queue Manager, que libera el fork para el siguiente host.'},
+  {hl:['cb5'],t:'<b>12.</b> El <b>callback</b> imprime <code>changed: [web01]</code>. Cuando todos terminan, pasa a la siguiente tarea.'},
+  {hl:['handler5','recap5'],t:'<b>13.</b> Al final del play corren los <b>handlers</b> notificados y se muestra el <b>PLAY RECAP</b>. Ponlo en vivo con <code>-vvv</code> para ver cada comando SSH.'}
+ ]},
+{n:'Escalar: AWX/AAP',h:'6 · Escalar a miles de hosts: AWX / Ansible Automation Platform',p:'Cuando un solo nodo de control no alcanza, se separa el plano de control de los nodos de ejecución.',
+ draw(){return svg(560,
+  B('ui6',20,15,300,60,'Navegador / API REST','usuarios, CI/CD','user')+B('gw6',350,15,300,60,'Platform gateway','login · RBAC · UI','ident')+B('eda6',680,15,300,60,'Event-Driven Ansible','reacciona a eventos','other')+
+  L(322,45,348,45)+L(500,77,330,113)+
+  C('cp6',20,105,620,205,'Plano de control','ctr')+
+  B('ctrl6',40,140,280,64,'Automation controller','proyectos · plantillas · horarios','comp')+B('disp6',340,140,280,64,'Dispatcher','manda jobs según capacidad','comp')+
+  B('pg6',40,222,280,64,'PostgreSQL','inventarios · historial','infra')+B('redis6',340,222,280,64,'Redis','caché y eventos','infra')+
+  B('hub6',680,140,300,64,'Automation Hub','collections y EEs','sto')+B('cred6',680,222,300,64,'Credenciales','cifradas en la BD','ident')+
+  L(480,312,480,328)+
+  B('mesh6',20,330,960,48,'Automation mesh (receptor)','red de nodos sobre TCP 27199','net')+
+  L(170,380,170,398)+L(500,380,500,398)+L(830,380,830,398)+
+  B('exec6',20,400,300,66,'Nodo de ejecución 1','4 vCPU · 16 GB → 16 forks','comp')+B('execb6',350,400,300,66,'Nodo de ejecución 2','4 vCPU · 16 GB → 16 forks','comp')+B('hop6',680,400,300,66,'Hop node','hacia otra red / DMZ','net')+
+  L(170,468,170,488)+L(500,468,500,488)+L(830,468,830,488)+
+  B('hosts6',20,490,960,56,'Miles de hosts gestionados','capacidad total = suma de forks de los nodos de ejecución','os'))},
+ steps:[
+  {hl:[],t:'Con ansible-core en una terminal, un solo servidor hace todo. AWX (comunitario) y <b>Ansible Automation Platform</b> (Red Hat) reparten el trabajo entre varios.'},
+  {hl:['ui6','gw6'],flow:['ui6','gw6'],t:'Los usuarios entran por la web o la API a través del <b>gateway</b>, con permisos por equipo. No necesitan llaves SSH de los servidores.'},
+  {hl:['ctrl6','pg6','redis6','cred6'],t:'El <b>plano de control</b> guarda proyectos, inventarios y credenciales cifradas en PostgreSQL. Mínimo de Red Hat por nodo: <b>16 GB RAM, 4 vCPU</b>, 80 GB de disco y 3000 IOPS.'},
+  {hl:['disp6','exec6','execb6'],flow:['disp6','mesh6','exec6'],t:'El <b>dispatcher</b> conoce la capacidad de cada nodo (CPU×4 o (RAM−2 GB)/100 MB) y solo manda un job donde hay forks libres; si no, el job espera en cola.'},
+  {hl:['exec6','execb6','hosts6'],t:'Cada <b>nodo de ejecución</b> corre los playbooks dentro de un contenedor (execution environment). <b>Escalar = agregar nodos</b>: 2 nodos de 4 vCPU suman 32 hosts a la vez.'},
+  {hl:['mesh6','hop6'],t:'El <b>mesh</b> conecta nodos en otras redes: un <b>hop node</b> en una sucursal deja ejecutar cerca de esos hosts y evita la latencia.'},
+  {hl:['hub6','eda6'],t:'Extras: <b>Automation Hub</b> para distribuir collections e imágenes aprobadas, y <b>Event-Driven Ansible</b> para lanzar playbooks solos cuando llega una alerta.'}
+ ]},
+{n:'Bajo nivel',h:'7 · Bajo nivel: procesos, SSH y python en el host',p:'Qué procesos existen realmente y por qué la CPU, la RAM y la red del nodo de control ponen el límite.',
+ draw(){return svg(560,
+  B('main7',40,20,380,56,'ansible-playbook','proceso principal (Python 3.12+)','user')+L(230,78,230,98)+
+  B('wk7',40,100,380,56,'WorkerProcess × forks','un proceso hijo por host','comp')+L(230,158,230,178)+
+  B('cm7',40,180,380,56,'ssh -o ControlMaster=auto','socket en ~/.ansible/cp/','net')+L(230,238,230,258)+
+  B('net7',40,260,380,56,'TCP :22 cifrado','latencia y ancho de banda','infra')+L(422,288,476,100)+
+  C('tgt7',460,20,520,330,'Host gestionado','cnt2')+
+  B('sshd7',480,55,480,50,'sshd → shell del usuario','','net')+
+  B('become7',480,115,480,50,'sudo -H -S -n -u root','','ident')+
+  B('pyz7',480,175,230,70,'python3 AnsiballZ','descomprime en memoria','sto')+B('mod7',730,175,230,70,'módulo apt','revisa y cambia','os')+L(712,210,728,210)+
+  B('out7',480,262,480,70,'stdout: JSON','y se borra el temporal','os')+
+  B('pipe7',40,370,440,64,'pipelining = True','sin archivo temporal: va por stdin','other')+B('mito7',500,370,480,64,'ansible-pull','cada host se configura a sí mismo','other')+
+  B('cmpa7',40,455,440,90,'Ansible: sin agente (push)','nada instalado · el nodo de control trabaja','os')+B('cmpp7',500,455,480,90,'Puppet / Chef / Salt: con agente','demonio en cada host (pull)','other'))},
+ steps:[
+  {hl:[],t:'Bajemos al sistema operativo: ¿qué procesos existen mientras corre un playbook?'},
+  {hl:['main7','wk7'],flow:['main7','wk7'],t:'Un proceso <b>ansible-playbook</b> y hasta <b>forks</b> procesos hijos. Cada hijo ocupa memoria propia: por eso la RAM limita los forks.'},
+  {hl:['wk7','cm7','net7'],flow:['wk7','cm7','net7'],t:'Cada worker usa el cliente <b>OpenSSH</b> con ControlMaster. El cifrado SSH gasta CPU: por eso la CPU también limita los forks.'},
+  {hl:['net7','sshd7','become7'],flow:['net7','sshd7','become7'],t:'En el host: <b>sshd</b> abre una shell y, si hay <code>become</code>, se pasa a root con sudo.'},
+  {hl:['pyz7','mod7','out7'],flow:['pyz7','mod7','out7'],t:'<b>python3</b> ejecuta el AnsiballZ, el módulo compara el estado actual con el deseado, responde en JSON y no queda nada corriendo.'},
+  {hl:['pipe7','mito7'],t:'Dos ajustes: <b>pipelining</b> reduce viajes SSH por tarea (gran mejora con muchos hosts) y <b>ansible-pull</b> invierte el modelo cuando hay miles de equipos sin nodo central.'},
+  {hl:['cmpa7','cmpp7'],t:'Comparación final: Ansible no instala nada pero el <b>nodo de control carga con el trabajo</b>; Puppet/Chef reparten el trabajo en agentes que hay que instalar y mantener.'}
+ ]}
+];
+
+/* ---------- motor ---------- */
+let lv=0,st=0,auto=null,anim=null;
+const nav=document.getElementById('nav'),stage=document.getElementById('stage'),side=document.getElementById('side');
+LV.forEach((l,i)=>{const b=document.createElement('button');b.innerHTML=`<b>${i+1}</b>${l.n}`;b.onclick=()=>go(i,0);nav.appendChild(b)});
+function go(i,s){
+  simStop();
+  lv=i;st=s;[...nav.children].forEach((b,k)=>b.classList.toggle('on',k===i));
+  const l=LV[i];document.getElementById('lvh').textContent=l.h;document.getElementById('lvp').textContent=l.p;
+  if(l.custom==='sim'){stage.innerHTML=simUI();simBind();simReset()}
+  else if(l.custom==='calc'){stage.innerHTML=calcUI();calcInit()}
+  else{G={};stage.innerHTML=l.draw();stage.querySelectorAll('[data-id]').forEach(g=>g.onclick=()=>showInfo(g.dataset.id))}
+  try{history.replaceState(null,'','#nivel-'+(i+1))}catch(e){}
+  if(l.custom!=='calc')welcome();
+  step();
+}
+function step(){
+  const l=LV[lv],s=l.steps[st];
+  document.getElementById('cap').innerHTML=s.t;document.getElementById('cnt').textContent=`paso ${st+1}/${l.steps.length}`;
+  document.getElementById('bPrev').disabled=(lv===0&&st===0);
+  if(l.custom==='calc'){applyPreset(PRESETS[s.preset]);return}
+  if(l.custom==='sim'){
+    setSim(s.sim);simReset();
+    if(s.run===2)SIM.run=1;
+    if(auto)simStart();
+    return;
+  }
+  stage.querySelectorAll('[data-id]').forEach(g=>{const on=s.hl.includes(g.dataset.id);g.classList.toggle('hl',on&&g.classList.contains('bx'));g.classList.toggle('dim',s.hl.length>0&&!on)});
+  stage.querySelectorAll('.ln').forEach(p=>p.classList.toggle('dim',s.hl.length>0));
+  const fx=stage.querySelector('#fx');fx.innerHTML='';if(anim)cancelAnimationFrame(anim);
+  if(s.flow){
+    const pts=s.flow.map(ctr);
+    fx.innerHTML=`<path class="flowline" d="M${pts.map(p=>p.join(' ')).join(' L')}"/><circle r="10" fill="#f59e0b" stroke="#fff" stroke-width="3" id="dot"/>`;
+    const dot=fx.querySelector('#dot');let t0=null;const dur=900*(pts.length-1);
+    const f=ts=>{if(!t0)t0=ts;let k=((ts-t0)%(dur+500))/dur;if(k>1)k=1;const seg=Math.min(pts.length-2,Math.floor(k*(pts.length-1)));const lk=k*(pts.length-1)-seg;const a=pts[seg],b=pts[seg+1];dot.setAttribute('cx',a[0]+(b[0]-a[0])*lk);dot.setAttribute('cy',a[1]+(b[1]-a[1])*lk);anim=requestAnimationFrame(f)};
+    anim=requestAnimationFrame(f);
+  }
+}
+function next(){const l=LV[lv];if(st<l.steps.length-1){st++;step()}else if(lv<LV.length-1)go(lv+1,0);else stopAuto()}
+function prev(){if(st>0){st--;step()}else if(lv>0){go(lv-1,LV[lv-1].steps.length-1)}}
+function codeBlock(c){return `<div class="codehead">Comandos<button data-copy>Copiar</button></div><pre>${c.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</pre>`}
+function bindCopy(){side.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{const t=b.parentElement.nextElementSibling.textContent;try{navigator.clipboard.writeText(t).then(()=>{b.textContent='¡Copiado!';setTimeout(()=>b.textContent='Copiar',1200)}).catch(()=>{b.textContent='Selecciona y copia'})}catch(e){b.textContent='Selecciona y copia'}})}
+function showInfo(id){
+  const k=INFO[id]?id:id.replace(/\d+$/,'');const i=INFO[k];if(!i)return;
+  side.innerHTML=`<span class="tag">${i.g||''}</span><h3>${i.t}</h3>${i.d}`+(i.a?`<div class="analog"><b>Para clase:</b> ${i.a}</div>`:'')+(i.code?codeBlock(i.code):'');
+  bindCopy();
+  stage.querySelectorAll('.bx').forEach(g=>g.classList.toggle('sel',g.dataset.id===id));
+}
+function welcome(){
+  if(LV[lv].custom==='sim'){side.innerHTML=`<span class="tag">Simulación</span><h3>Cómo leerla</h3><p class="hint">Arriba, los <b>forks</b>: cada carril es un proceso del nodo de control atendiendo a un host. Abajo, los servidores; sus cuadritos son las 5 tareas del playbook.</p><p class="hint">Cada paso (→) prepara un escenario. Presiona <b>Ejecutar playbook</b> y compara el tiempo total. Haz clic en un servidor para ver su detalle.</p>`;return}
+  side.innerHTML=`<span class="tag">Cómo usarlo</span><h3>Haz clic en cualquier caja</h3><p class="hint">Verás qué hace, una analogía para explicarla en clase y comandos reales para copiar.</p>
+  <p class="hint"><b>← →</b> avanzan los pasos · <b>1–7</b> saltan de nivel · <b>Auto</b> recorre solo.</p>
+  <div class="legend"><span><i style="background:#f1edff;border-color:#7c5cd6"></i>usuarios</span><span><i style="background:#fff4dd;border-color:#d08a12"></i>datos e identidad</span><span><i style="background:#e6f0fd;border-color:#2f6fd0"></i>ejecución</span><span><i style="background:#e2f6f0;border-color:#159c74"></i>red / transporte</span><span><i style="background:#fdeee8;border-color:#d4592c"></i>módulos y contenido</span><span><i style="background:#f1f2f5;border-color:#7c8496"></i>configuración</span><span><i style="background:#fde8e8;border-color:#d6262b"></i>hosts gestionados</span></div>`;
+}
+function stopAuto(){clearInterval(auto);auto=null;document.getElementById('bAuto').classList.remove('on');document.getElementById('bAuto').textContent='▶ Auto'}
+document.getElementById('bNext').onclick=next;document.getElementById('bPrev').onclick=prev;
+document.getElementById('bAuto').onclick=()=>{if(auto)stopAuto();else{auto=setInterval(next,6000);const b=document.getElementById('bAuto');b.classList.add('on');b.textContent='❚❚ Pausa';if(LV[lv].custom==='sim')simStart()}};
+document.getElementById('bFull').onclick=()=>{try{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}};
+document.addEventListener('keydown',e=>{const tg=e.target.tagName;if(tg==='SELECT'||tg==='INPUT')return;if(e.key==='ArrowRight')next();else if(e.key==='ArrowLeft')prev();else if(/^[1-7]$/.test(e.key))go(+e.key-1,0)});
+const m=location.hash.match(/nivel-(\d)/);go(m?Math.min(6,+m[1]-1):0,0);
+</script>
+</body>
+</html>

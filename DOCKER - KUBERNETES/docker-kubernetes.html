@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docker y Kubernetes: de alto a bajo nivel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f5f7fb; --card:#ffffff; --ink:#0f172a; --muted:#5b6476; --line:#dfe4ee;
+  --k8s:#326ce5; --docker:#0b8ec7; --accent:#f59e0b;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;min-height:100vh}
+header{padding:14px 22px 10px;background:linear-gradient(120deg,#0f1f47,#1e3a8a 55%,#0b6e9e);color:#fff}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.01em}
+h1 span{font-weight:500;opacity:.75;font-size:14px;margin-left:8px}
+.top .sp{flex:1}
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:7px 12px;font:600 13px Inter,sans-serif;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.btn:hover{border-color:#94a3b8}
+.btn.primary{background:var(--k8s);color:#fff;border-color:var(--k8s)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.ghost{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.25)}
+.btn:disabled{opacity:.4;cursor:default}
+nav.levels{display:flex;gap:6px;margin-top:12px;overflow-x:auto;padding-bottom:2px}
+nav.levels button{flex:1;min-width:120px;text-align:left;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#dbe6ff;border-radius:10px;padding:7px 10px;cursor:pointer;font:500 12px Inter,sans-serif}
+nav.levels button b{display:block;color:#fff;font-size:13px;font-weight:700}
+nav.levels button.on{background:#fff;color:#1e3a8a;border-color:#fff}
+nav.levels button.on b{color:#0f1f47}
+.scale{display:flex;align-items:center;gap:10px;font-size:11px;color:#c7d6ff;margin-top:7px;text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.scale i{flex:1;height:4px;border-radius:4px;background:linear-gradient(90deg,#60a5fa,#22d3ee,#f59e0b,#ef4444)}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;padding:16px 22px 22px}
+.stage{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 12px 10px;display:flex;flex-direction:column;min-width:0}
+.stagehead{display:flex;align-items:baseline;gap:10px;padding:2px 6px 8px}
+.stagehead h2{margin:0;font-size:18px}
+.stagehead .hint{font-size:12.5px;color:var(--muted)}
+svg.diagram{width:100%;height:auto;display:block;user-select:none}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding:10px 6px 2px;margin-top:6px}
+.bar .count{font:600 13px Inter;color:var(--muted);min-width:96px;text-align:center}
+.dots{display:flex;gap:4px;flex:1;min-width:120px}
+.dots span{flex:1;height:5px;border-radius:5px;background:#e5e9f2;cursor:pointer}
+.dots span.done{background:#93c5fd}.dots span.cur{background:var(--k8s)}
+aside{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;overflow:auto;max-height:calc(100vh - 170px);position:sticky;top:16px}
+.kicker{font-size:11px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;color:var(--k8s)}
+aside h3{font-size:21px;margin:6px 0 10px;line-height:1.2}
+aside p{font-size:14.5px;line-height:1.55;margin:0 0 10px;color:#1f2937}
+aside ul{padding-left:18px;margin:0 0 10px}aside li{font-size:14px;line-height:1.5;margin-bottom:4px}
+aside code{font-family:'JetBrains Mono',monospace;font-size:12.5px;background:#eef2ff;color:#3730a3;padding:1px 5px;border-radius:5px}
+.analogy{background:#fff7e6;border:1px solid #fde3a7;border-radius:11px;padding:10px 12px;font-size:13.5px;line-height:1.5;margin:10px 0}
+.analogy b{color:#b45309}
+pre{position:relative;background:#0f172a;color:#e2e8f0;border-radius:11px;padding:12px 12px;font:12.5px/1.55 'JetBrains Mono',monospace;overflow:auto;margin:10px 0 0;white-space:pre}
+pre code{background:none;color:inherit;padding:0;font-size:inherit;border-radius:0}
+pre .copy{position:absolute;top:6px;right:6px;font:600 11px Inter;background:#334155;color:#e2e8f0;border:0;border-radius:6px;padding:4px 8px;cursor:pointer}
+.c{color:#64748b}.k{color:#7dd3fc}.s{color:#fcd34d}
+.stepbadge{display:inline-block;background:var(--k8s);color:#fff;font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;margin-bottom:6px}
+.tip{font-size:12.5px;color:var(--muted);border-top:1px dashed var(--line);margin-top:14px;padding-top:10px}
+
+/* SVG */
+.node{cursor:pointer;transition:opacity .35s}
+.node rect{fill:var(--f,#fff);stroke:var(--s,#94a3b8);stroke-width:2;transition:stroke-width .2s,filter .2s}
+.node text{fill:var(--t,#0f172a);font:700 15px Inter,sans-serif;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
+.node text.sub{font-weight:500;font-size:11.5px;opacity:.82}
+.node:hover>rect{stroke-width:3.2}
+.node:focus{outline:none}.node:focus-visible>rect{stroke-width:4}
+.node.sel>rect{stroke-width:4;filter:drop-shadow(0 0 6px rgba(50,108,229,.45))}
+.grp>rect{stroke-dasharray:7 5}
+.grp>text.glabel{text-anchor:start;font-size:13px;font-weight:700}
+.edge{transition:opacity .35s}
+.edge path{fill:none;stroke:#94a3b8;stroke-width:2.2}
+.edge text{font:600 11px Inter;fill:#475569;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}
+svg.stepping .node,svg.stepping .edge{opacity:.18}
+svg.stepping .hl{opacity:1}
+svg.stepping .node.hl>rect{stroke-width:3.5;filter:drop-shadow(0 0 8px rgba(245,158,11,.55));stroke:#f59e0b}
+svg.stepping .grp.hl>rect{filter:none}
+svg.stepping .edge.hl path{stroke:#f59e0b;stroke-width:3.2;stroke-dasharray:8 6;animation:flow 0.9s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-28}}
+.packet{filter:drop-shadow(0 0 5px rgba(245,158,11,.9));stroke:#fff;stroke-width:2}
+
+.k8s{--f:#eaf1ff;--s:#326ce5;--t:#173a8a}
+.cp{--f:#eef0ff;--s:#5b5bd6;--t:#2e2a8a}
+.api{--f:#5b5bd6;--s:#3f3fb5;--t:#fff}
+.store{--f:#f1f5f9;--s:#64748b;--t:#1e293b}
+.docker{--f:#e6f6fd;--s:#0b8ec7;--t:#075985}
+.low{--f:#fff1e6;--s:#ea7a1c;--t:#7c2d12}
+.proc{--f:#ecfdf3;--s:#16a34a;--t:#14532d}
+.kernel{--f:#1f2937;--s:#111827;--t:#f8fafc}
+.user{--f:#fff;--s:#0f172a;--t:#0f172a}
+.net{--f:#f3e8ff;--s:#9333ea;--t:#581c87}
+.code{--f:#0f172a;--s:#334155;--t:#e2e8f0}
+.code text{font-family:'JetBrains Mono',monospace;font-weight:600;font-size:14px;text-anchor:start}
+.meta{--f:#fffbeb;--s:#d97706;--t:#78350f}
+.rw{--f:#fef2f2;--s:#dc2626;--t:#7f1d1d}
+.sec{--f:#fdf2f8;--s:#db2777;--t:#831843}
+.k8s-g{--f:#f7faff;--s:#326ce5;--t:#326ce5}
+.cp-g{--f:#f6f6ff;--s:#5b5bd6;--t:#4338ca}
+.node-g{--f:#f8fafc;--s:#64748b;--t:#334155}
+.pod-g{--f:#eaf1ff;--s:#326ce5;--t:#1d4ed8}
+.ctr-g{--f:#e6f6fd;--s:#0b8ec7;--t:#0369a1}
+.ns-g{--f:#f0f9ff;--s:#0284c7;--t:#075985}
+.cg-g{--f:#fff7ed;--s:#ea580c;--t:#9a3412}
+.ovl-g{--f:#f0fdf4;--s:#16a34a;--t:#166534}
+.img-g{--f:#f8fafc;--s:#0b8ec7;--t:#0369a1}
+.mini text{font-size:12px}
+
+/* sim */
+.simctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding:10px 6px 4px;margin-top:6px}
+.simctl .rep{font:700 14px Inter;min-width:110px;text-align:center}
+.simlog{font:12px/1.6 'JetBrains Mono',monospace;background:#0f172a;color:#cbd5e1;border-radius:10px;padding:8px 12px;height:118px;overflow:auto;margin:6px}
+.simlog .ok{color:#86efac}.simlog .warn{color:#fcd34d}.simlog .err{color:#fca5a5}.simlog .info{color:#93c5fd}
+.podg{cursor:pointer}
+.podg rect.body{stroke-width:2.2;transition:fill .3s,stroke .3s}
+.podg text{font:600 11px Inter;text-anchor:middle;pointer-events:none}
+.podg.flash rect.body{filter:drop-shadow(0 0 10px #f59e0b)}
+.loopb.on>rect{fill:#f59e0b;stroke:#b45309}.loopb.on text{fill:#fff}
+
+@media (max-width:1000px){
+  main{grid-template-columns:1fr}
+  aside{max-height:none;position:static}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>Docker y Kubernetes <span>un recorrido de alto a bajo nivel</span></h1>
+    <div class="sp"></div>
+    <button class="btn ghost" id="fsBtn">⛶ Pantalla completa</button>
+  </div>
+  <nav class="levels" id="levels"></nav>
+  <div class="scale"><span>Alto nivel · el panorama</span><i></i><span>Bajo nivel · el kernel</span></div>
+</header>
+<main>
+  <section class="stage">
+    <div class="stagehead"><h2 id="lvlTitle"></h2><span class="hint" id="lvlHint"></span></div>
+    <div id="svgHost"></div>
+    <div id="below"></div>
+  </section>
+  <aside id="panel"></aside>
+</main>
+
+<script>
+/* ============ helpers SVG ============ */
+const NS='http://www.w3.org/2000/svg';
+function box(id,x,y,w,h,label,sub,cls='',item){
+  const cx=x+w/2, cy=y+h/2, ly=sub?cy-9:cy;
+  return `<g class="node ${cls}" data-id="${id}" data-item="${item||id}" tabindex="0" role="button"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10"/><text x="${cx}" y="${ly}">${label}</text>${sub?`<text class="sub" x="${cx}" y="${cy+11}">${sub}</text>`:''}</g>`;
+}
+function codeLine(id,x,y,w,h,label,item){
+  return `<g class="node code" data-id="${id}" data-item="${item||id}" tabindex="0" role="button"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/><text x="${x+14}" y="${y+h/2}">${label}</text></g>`;
+}
+function grp(id,x,y,w,h,label,cls='',item){
+  return `<g class="node grp ${cls}" data-id="${id}" data-item="${item||id}" tabindex="0" role="button"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14"/><text class="glabel" x="${x+12}" y="${y+20}">${label}</text></g>`;
+}
+function edge(id,d,o={}){
+  return `<g class="edge" data-id="${id}"><path d="${d}" marker-end="url(#arr)" ${o.both?'marker-start="url(#arrs)"':''}/>${o.label?`<text x="${o.lx}" y="${o.ly}">${o.label}</text>`:''}</g>`;
+}
+function line(id,x1,y1,x2,y2,o={}){
+  return edge(id,`M${x1} ${y1} L${x2} ${y2}`,Object.assign({lx:(x1+x2)/2,ly:(y1+y2)/2+4},o));
+}
+function svgWrap(inner,vb='0 0 1000 620'){
+  return `<svg class="diagram" viewBox="${vb}" xmlns="${NS}"><defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#94a3b8"/></marker>
+  <marker id="arrs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#94a3b8"/></marker>
+  </defs>${inner}<g class="packets"></g></svg>`;
+}
+
+/* ============ contenido: fichas de cada componente ============ */
+const Y=s=>s; // marcador para fragmentos de código
+const ITEMS={
+/* ---- Panorama ---- */
+cluster:{t:'Clúster de Kubernetes',d:`<p>Un conjunto de máquinas (<b>nodos</b>) que Kubernetes administra como si fueran <b>una sola computadora gigante</b>.</p><p>Tú no dices “arranca este contenedor en la máquina 3”; declaras <b>qué quieres</b> (“3 copias de mi web, con 256 MB cada una”) y el clúster decide <b>cómo y dónde</b>.</p>`,an:`Una cocina de restaurante con muchos cocineros: el chef (control plane) recibe las comandas y reparte el trabajo; los cocineros (nodos) cocinan.`,code:`kubectl cluster-info\nkubectl get nodes -o wide`},
+cp:{t:'Control Plane (el cerebro)',d:`<p>Guarda el <b>estado deseado</b>, decide dónde corre cada cosa y vigila constantemente que la realidad coincida con lo que pediste.</p><ul><li><b>API Server</b>: la ventanilla única</li><li><b>etcd</b>: la memoria</li><li><b>Scheduler</b>: decide el nodo</li><li><b>Controllers</b>: corrigen diferencias</li></ul><p>En producción se replica (normalmente 3 instancias) para alta disponibilidad.</p>`,an:`El chef y su libreta de comandas: no cocina, organiza.`,code:`kubectl get pods -n kube-system`},
+node:{t:'Nodo (worker)',d:`<p>Una máquina, física o virtual, que <b>ejecuta tus aplicaciones</b>. Cada nodo lleva tres piezas de Kubernetes:</p><ul><li><b>kubelet</b>: el agente que recibe órdenes</li><li><b>container runtime</b> (containerd): crea los contenedores</li><li><b>kube-proxy</b>: la red de los Services</li></ul>`,an:`Cada cocinero con su estación de trabajo.`,code:`kubectl describe node nodo-1`},
+pod:{t:'Pod',d:`<p>La <b>unidad mínima</b> que Kubernetes programa. Es una “cápsula” con <b>uno o más contenedores</b> que:</p><ul><li>comparten la misma <b>IP</b> y puertos (se hablan por <code>localhost</code>)</li><li>pueden compartir <b>volúmenes</b></li><li>siempre viven juntos en el <b>mismo nodo</b></li></ul><p>Los pods son <b>efímeros</b>: si uno muere no se “revive”, se crea otro nuevo con otro nombre e IP.</p>`,an:`Una vaina de chícharos: los chícharos (contenedores) viajan siempre juntos dentro de la misma vaina.`,code:`apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\n  labels:\n    app: web\nspec:\n  containers:\n  - name: nginx\n    image: nginx:1.27\n    ports:\n    - containerPort: 80`},
+container:{t:'Contenedor',d:`<p>Una <b>instancia en ejecución de una imagen</b>. Empaqueta tu app con sus dependencias exactas, así funciona igual en tu laptop, en el servidor de pruebas y en producción.</p><p>Docker popularizó los contenedores; hoy existe un estándar abierto (<b>OCI</b>) y cualquier runtime compatible puede ejecutarlos.</p>`,an:`El contenedor de un barco: tiene medidas estándar, así que cualquier grúa, barco o tráiler puede moverlo sin importar lo que lleve dentro.`,code:`docker run -d -p 8080:80 --name web nginx:1.27\ndocker ps`},
+proc:{t:'Proceso',d:`<p>Este es el secreto mejor guardado: <b>un contenedor es solo un proceso de Linux</b>.</p><p>Un proceso normal del host, pero con una <b>vista aislada</b> del sistema (namespaces) y <b>recursos limitados</b> (cgroups). No hay un sistema operativo completo dentro, como en una máquina virtual.</p><p>Lo vemos a fondo en el <b>Nivel 7</b>.</p>`,an:`Un caballo con anteojeras: es un caballo normal, pero solo ve su carril.`,code:`# en el host, el "contenedor" aparece como un proceso más\nps aux | grep nginx`},
+
+/* ---- Arquitectura K8s ---- */
+user:{t:'kubectl (tú)',d:`<p>La herramienta de línea de comandos que habla con la <b>API de Kubernetes</b> por HTTPS, usando las credenciales de tu <code>~/.kube/config</code>.</p><p>Todo lo demás (dashboards, Helm, ArgoCD, pipelines de CI/CD) también entra por la misma puerta: el API Server.</p>`,an:`El cliente que hace su pedido en la ventanilla.`,code:`kubectl get nodes\nkubectl apply -f app.yaml\nkubectl get pods -w`},
+cpg:{t:'Control Plane',d:`<p>Conjunto de componentes que toman decisiones globales del clúster. Fíjate en las flechas: <b>todos hablan solo con el API Server</b>, nunca directamente entre ellos. Eso hace al sistema sencillo y muy resistente.</p>`,an:`La oficina central de una empresa de mensajería.`,code:`kubectl get pods -n kube-system`},
+api:{t:'kube-apiserver',d:`<p>La <b>única puerta de entrada</b> al clúster. Cada petición pasa por:</p><ul><li><b>Autenticación</b>: ¿quién eres?</li><li><b>Autorización (RBAC)</b>: ¿puedes hacer esto?</li><li><b>Admission controllers</b>: ¿cumple las políticas?</li><li><b>Validación</b> y guardado en <b>etcd</b></li></ul><p>También ofrece <b>watch</b>: los demás componentes se suscriben y reciben avisos cuando algo cambia.</p>`,an:`La ventanilla única de un trámite: nadie entra a la oficina de atrás, todo pasa por ahí.`,code:`kubectl get --raw /api/v1/namespaces/default/pods | head\nkubectl auth can-i create deployments`},
+etcd:{t:'etcd',d:`<p>Base de datos <b>clave-valor distribuida</b> (usa el algoritmo de consenso <b>Raft</b>). Guarda <b>todo</b> el estado del clúster: deployments, pods, secrets, configuración.</p><p>Si pierdes etcd sin respaldo, pierdes el clúster. Por eso se respalda y se replica en número impar (3 o 5).</p>`,an:`La libreta de comandas del chef: si se pierde, nadie sabe qué se había pedido.`,code:`etcdctl get /registry/pods/default --prefix --keys-only\netcdctl snapshot save respaldo.db`},
+sched:{t:'kube-scheduler',d:`<p>Observa los pods que <b>aún no tienen nodo</b> y elige el mejor:</p><ul><li><b>Filtra</b>: descarta nodos sin CPU/memoria suficiente, con <i>taints</i>, o que no cumplen <code>nodeSelector</code>/afinidad.</li><li><b>Puntúa</b>: ordena los nodos que quedan.</li><li><b>Asigna</b>: escribe el nodo elegido en el pod (<i>binding</i>).</li></ul><p>Ojo: el scheduler <b>no arranca nada</b>, solo decide.</p>`,an:`El hostess del restaurante: asigna mesa según el tamaño del grupo, pero no sirve la comida.`,code:`kubectl get pod web-1 -o jsonpath='{.spec.nodeName}'`},
+cm:{t:'kube-controller-manager',d:`<p>Un paquete de <b>bucles de control</b>: Deployment, ReplicaSet, Node, Job, EndpointSlice y más.</p><p>Cada uno repite sin parar: <b>observar</b> el estado actual → <b>comparar</b> con el deseado → <b>actuar</b> para corregir.</p><p>Es el corazón de la <b>auto-reparación</b> de Kubernetes. Pruébalo en el Nivel 3.</p>`,an:`Un termostato: si la temperatura real no es la deseada, enciende o apaga el clima. Una y otra vez.`,code:`kubectl get events --sort-by=.lastTimestamp`},
+ccm:{t:'cloud-controller-manager',d:`<p>Conecta Kubernetes con el <b>proveedor de nube</b> (AWS, Google Cloud, Azure…): crea balanceadores para los Services tipo <code>LoadBalancer</code>, discos, rutas, y detecta nodos eliminados.</p><p>En clústeres locales (minikube, kind) normalmente no existe.</p>`,an:`El encargado de compras que habla con los proveedores externos.`,code:`kubectl expose deployment web --type=LoadBalancer --port=80`},
+worker:{t:'Worker Node',d:`<p>Máquina donde corren tus pods. Sus piezas:</p><ul><li><b>kubelet</b>: agente que recibe órdenes del API Server</li><li><b>container runtime</b>: crea los contenedores</li><li><b>kube-proxy</b>: reglas de red de los Services</li><li><b>CNI</b>: conecta la red de los pods</li></ul>`,an:`Una sucursal que ejecuta lo que decide la oficina central.`,code:`kubectl get nodes\nkubectl top nodes`},
+kubelet:{t:'kubelet',d:`<p>El <b>agente</b> que corre en cada nodo. Observa en el API Server los pods <b>asignados a su nodo</b> y:</p><ul><li>pide al runtime (vía <b>CRI</b>) que cree los contenedores</li><li>ejecuta las <i>probes</i> (liveness, readiness)</li><li>reinicia contenedores caídos según la <code>restartPolicy</code></li><li>reporta el estado de vuelta al API Server</li></ul>`,an:`El capataz de cada obra: recibe los planos de la oficina y se asegura de que se construya.`,code:`systemctl status kubelet\njournalctl -u kubelet -f`},
+proxy:{t:'kube-proxy',d:`<p>Hace que los <b>Services</b> funcionen. Observa Services y EndpointSlices y programa reglas de red (<b>iptables</b> o <b>IPVS</b>) para que la IP virtual de un Service reparta el tráfico entre los pods correctos.</p><p>Algunas redes modernas (Cilium con eBPF) lo reemplazan.</p>`,an:`El conmutador telefónico: marcas un solo número y te conecta con quien esté disponible.`,code:`sudo iptables -t nat -L KUBE-SERVICES | head`},
+rt:{t:'Container runtime (containerd)',d:`<p>Descarga imágenes y <b>crea y ejecuta contenedores</b>. Kubernetes habla con él mediante <b>CRI</b> (Container Runtime Interface), así puede usar containerd, CRI-O u otros.</p><p>Desde Kubernetes 1.24 <b>ya no se usa Docker Engine</b> como runtime (se retiró <i>dockershim</i>), pero las imágenes hechas con Docker funcionan igual porque siguen el estándar <b>OCI</b>.</p>`,an:`La fábrica que realmente construye lo que pide el capataz.`,code:`crictl ps\ncrictl images`},
+cni:{t:'CNI (red de pods)',d:`<p>Plugin de red (Calico, Flannel, Cilium…) que da a cada pod <b>su propia IP</b> y conecta pods entre nodos.</p><p>Regla del modelo de red de Kubernetes: <b>todo pod puede hablar con todo pod</b>, sin NAT, aunque estén en nodos distintos.</p>`,an:`El cableado del edificio: cada oficina tiene su extensión y todas se pueden llamar.`,code:`kubectl get pods -o wide   # mira la columna IP`},
+
+/* ---- Objetos ---- */
+ing:{t:'Ingress',d:`<p>Reglas de entrada <b>HTTP/HTTPS</b> desde fuera del clúster: “si llega <code>app.miescuela.mx/</code>, mándalo al Service <code>web</code>”.</p><p>Necesita un <b>Ingress Controller</b> (NGINX, Traefik…). Su sucesor moderno es la <b>Gateway API</b>.</p>`,an:`La recepción del edificio: según a quién buscas, te manda al piso correcto.`,code:`apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: web\nspec:\n  rules:\n  - host: app.miescuela.mx\n    http:\n      paths:\n      - path: /\n        pathType: Prefix\n        backend:\n          service:\n            name: web\n            port:\n              number: 80`},
+svc:{t:'Service',d:`<p>Los pods mueren y cambian de IP. El Service da una <b>IP y un nombre DNS estables</b> (<code>web.default.svc.cluster.local</code>).</p><ul><li>Elige pods por <b>etiquetas</b> (<code>app: web</code>)</li><li>Solo envía tráfico a pods <b>Ready</b></li><li>Tipos: <code>ClusterIP</code>, <code>NodePort</code>, <code>LoadBalancer</code></li></ul><p>Pulsa <b>“Enviar petición”</b> para ver cómo reparte la carga.</p>`,an:`El número de atención a clientes: siempre es el mismo, aunque cambien las personas que contestan.`,code:`apiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  selector:\n    app: web\n  ports:\n  - port: 80\n    targetPort: 80`},
+deploy:{t:'Deployment',d:`<p>Aquí declaras el <b>estado deseado</b> de tu app: qué imagen, cuántas réplicas y cómo actualizar.</p><p>Gestiona <b>ReplicaSets</b> para hacer <b>rolling updates</b> (actualizar sin caída) y <b>rollbacks</b>.</p><p>Prueba los botones de abajo: cambia réplicas, mata pods o actualiza la imagen.</p>`,an:`La receta y la orden: “quiero 3 pasteles de chocolate siempre en vitrina”.`,code:`apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 3\n  selector:\n    matchLabels:\n      app: web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n      containers:\n      - name: nginx\n        image: nginx:1.25\n        resources:\n          limits:\n            memory: "256Mi"\n            cpu: "500m"`},
+rs:{t:'ReplicaSet',d:`<p>Garantiza que existan <b>exactamente N pods</b> idénticos. Si sobran, borra; si faltan, crea.</p><p>El Deployment crea <b>un ReplicaSet por cada versión</b>. En un rolling update, el nuevo crece mientras el viejo se encoge. Normalmente no lo editas a mano.</p>`,an:`El encargado de la vitrina que cuenta pasteles y pide más cuando faltan.`,code:`kubectl get rs\nkubectl rollout history deployment/web\nkubectl rollout undo deployment/web`},
+loop:{t:'Bucle de reconciliación',d:`<p>La idea más importante de Kubernetes: es <b>declarativo</b>.</p><p>No le dices “crea un pod”; le dices “quiero 3”. Los controladores repiten para siempre:</p><ul><li><b>Observar</b> el estado actual</li><li><b>Comparar</b> con el deseado</li><li><b>Actuar</b> para cerrar la diferencia</li></ul>`,an:`El piloto automático de un avión: corrige el rumbo continuamente hacia el destino.`,code:`kubectl scale deployment web --replicas=5\nkubectl delete pod web-xxxxx   # ...y mira cómo vuelve`},
+
+/* ---- Runtime ---- */
+cli:{t:'docker CLI',d:`<p>El comando <code>docker</code> que escribes. No crea contenedores por sí mismo: solo envía peticiones <b>REST</b> al demonio <code>dockerd</code> por el socket <code>/var/run/docker.sock</code>.</p>`,an:`El control remoto: no es la tele, solo le manda órdenes.`,code:`docker run -d -p 8080:80 nginx\n# lo mismo, pero "a mano":\ncurl --unix-socket /var/run/docker.sock http://localhost/containers/json`},
+dockerd:{t:'dockerd (Docker Engine)',d:`<p>El demonio de Docker. Ofrece la API y funciones de alto nivel: construir imágenes (<code>docker build</code>), redes, volúmenes, puertos publicados, logs.</p><p>Para lo que es <b>ejecutar</b> contenedores, delega en <b>containerd</b>.</p>`,an:`El gerente: atiende al cliente y organiza, pero delega la producción.`,code:`docker info\ndocker version   # muestra versiones de Engine, containerd y runc`},
+cri:{t:'CRI (Container Runtime Interface)',d:`<p>Una interfaz <b>gRPC</b> estándar entre kubelet y el runtime. Gracias a ella Kubernetes no depende de un runtime específico: funciona con <b>containerd</b> o <b>CRI-O</b>.</p>`,an:`Un enchufe estándar: cualquier aparato compatible se conecta.`,code:`crictl --runtime-endpoint unix:///run/containerd/containerd.sock ps`},
+containerd:{t:'containerd',d:`<p>Runtime de <b>alto nivel</b> (proyecto de la CNCF). Lo usan tanto Docker como Kubernetes. Se encarga de:</p><ul><li>descargar y guardar <b>imágenes</b></li><li>preparar <b>snapshots</b> del sistema de archivos</li><li>generar el <b>bundle OCI</b></li><li>supervisar contenedores mediante <b>shims</b></li></ul>`,an:`El jefe de taller: consigue las piezas, prepara la mesa de trabajo y supervisa.`,code:`ctr images ls\nctr -n k8s.io containers ls`},
+registry:{t:'Registry de imágenes',d:`<p>Almacén de imágenes: <b>Docker Hub</b>, GitHub Container Registry, ECR, Harbor…</p><p>Las imágenes se descargan <b>capa por capa</b> y cada capa se identifica por su hash <code>sha256</code>: si ya tienes una capa, no se vuelve a bajar.</p>`,an:`Una biblioteca de planos: pides el plano por nombre y versión.`,code:`docker pull nginx:1.27\ndocker push miusuario/miapp:1.0`},
+snap:{t:'Snapshots',d:`<p>containerd descomprime las capas de la imagen y las prepara como <b>snapshots</b> (normalmente con <b>OverlayFS</b>). Son la base del sistema de archivos del contenedor.</p>`,an:`Las hojas de acetato apiladas que forman el dibujo completo.`,code:`ls /var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots`},
+bundle:{t:'Bundle OCI',d:`<p>Una carpeta con dos cosas:</p><ul><li><code>rootfs/</code>: el sistema de archivos del contenedor</li><li><code>config.json</code>: qué comando correr, variables de entorno, namespaces, límites de cgroups, montajes, capabilities…</li></ul><p>Es el formato estándar que entiende cualquier runtime OCI.</p>`,an:`La orden de trabajo completa: materiales + instrucciones.`,code:`runc spec   # genera un config.json de ejemplo`},
+shim:{t:'containerd-shim',d:`<p>Un pequeño proceso <b>por cada contenedor</b>. Llama a runc y luego se queda como <b>padre</b> del contenedor: mantiene abiertos stdin/stdout y recoge el código de salida.</p><p>Gracias al shim puedes <b>reiniciar Docker o containerd sin matar</b> tus contenedores.</p>`,an:`La niñera que se queda cuidando al niño mientras los papás salen.`,code:`ps -ef | grep containerd-shim`},
+runc:{t:'runc',d:`<p>Runtime de <b>bajo nivel</b> (implementación de referencia OCI). Lee el bundle y habla directamente con el <b>kernel</b>:</p><ul><li>crea <b>namespaces</b></li><li>configura <b>cgroups</b></li><li>cambia la raíz con <code>pivot_root</code></li><li>aplica capabilities y seccomp</li><li>ejecuta el proceso con <code>execve</code></li></ul><p>Luego <b>termina</b>: su trabajo era solo arrancar el contenedor.</p>`,an:`El obrero especializado que conecta todo, enciende la máquina y se va.`,code:`runc list\nrunc run mi-contenedor   # dentro de un bundle`},
+ctr5:{t:'El contenedor en ejecución',d:`<p>Resultado final: un <b>proceso</b> (por ejemplo <code>nginx</code>) que cree ser PID 1, tener su propia red y su propio <code>/</code>. Para el kernel es un proceso más.</p>`,an:`Una persona dentro de una habitación sin ventanas: cree que el mundo es su habitación.`,code:`docker top web\ndocker inspect --format '{{.State.Pid}}' web`},
+kernel:{t:'Kernel de Linux',d:`<p>El núcleo del sistema operativo del host. <b>Todos los contenedores comparten el mismo kernel</b>; por eso arrancan en milisegundos y pesan tan poco.</p><p>Consecuencia: un contenedor Linux necesita un kernel Linux. En Mac y Windows, Docker Desktop usa una <b>pequeña máquina virtual Linux</b> por debajo.</p>`,an:`Los cimientos de un edificio: todos los departamentos se apoyan en los mismos cimientos.`,code:`uname -r\ndocker run --rm alpine uname -r   # ¡el mismo kernel!`},
+
+/* ---- Imágenes ---- */
+df1:{t:'FROM python:3.12-slim',d:`<p>Punto de partida: una <b>imagen base</b> que ya trae varias capas (sistema mínimo Debian + Python). No partes de cero.</p><p>Consejo: usa imágenes pequeñas (<code>slim</code>, <code>alpine</code>, <code>distroless</code>) y etiquetas fijas, nunca <code>latest</code> en producción.</p>`,code:`docker history python:3.12-slim`},
+df2:{t:'WORKDIR /app',d:`<p>Crea y fija el directorio de trabajo. Genera una capa diminuta (casi 0 bytes).</p>`},
+df3:{t:'COPY requirements.txt .',d:`<p>Copia <b>solo</b> el archivo de dependencias, antes que el código. ¿Por qué? Por la <b>caché</b>: mientras <code>requirements.txt</code> no cambie, la capa de <code>pip install</code> se reutiliza.</p>`},
+df4:{t:'RUN pip install -r requirements.txt',d:`<p>Ejecuta un comando <b>durante la construcción</b> y guarda los archivos resultantes como una nueva capa. Suele ser la capa más pesada.</p>`},
+df5:{t:'COPY . .',d:`<p>Copia tu código. Es lo que más cambia, por eso va <b>al final</b>: un cambio en el código solo reconstruye esta capa.</p><p>Usa un <code>.dockerignore</code> para no copiar <code>.git</code>, <code>node_modules</code>, etc.</p>`},
+df6:{t:'CMD ["python","app.py"]',d:`<p>Define el <b>comando por defecto</b> al arrancar el contenedor. No agrega archivos: solo se guarda como <b>metadato</b> en la configuración de la imagen.</p>`},
+'ly-base':{t:'Capas base',d:`<p>Las capas heredadas de <code>python:3.12-slim</code>. Si 10 imágenes distintas usan la misma base, en disco <b>se guarda una sola vez</b>.</p>`},
+'ly-workdir':{t:'Capa: WORKDIR',d:`<p>Capa casi vacía con el directorio <code>/app</code>.</p>`},
+'ly-req':{t:'Capa: requirements.txt',d:`<p>Contiene un solo archivo de texto.</p>`},
+'ly-pip':{t:'Capa: dependencias',d:`<p>Todas las librerías instaladas por <code>pip</code>. Grande, pero casi nunca cambia: perfecta para la caché.</p>`},
+'ly-code':{t:'Capa: tu código',d:`<p>La capa más pequeña y la que más cambia. Al hacer <code>docker push</code> de una nueva versión, normalmente <b>solo sube esta capa</b>.</p>`},
+'ly-cmd':{t:'Metadatos de la imagen',d:`<p><code>CMD</code>, <code>ENV</code>, <code>EXPOSE</code>, <code>LABEL</code>… se guardan en el archivo de configuración de la imagen, no como capas con archivos.</p>`,code:`docker inspect python:3.12-slim --format '{{json .Config}}'`},
+img6:{t:'Imagen = capas de solo lectura',d:`<p>Una imagen es una <b>pila de capas inmutables</b> + metadatos. Cada capa guarda solo las <b>diferencias</b> respecto a la anterior.</p><p>Al ser de solo lectura, <b>muchos contenedores pueden compartir la misma imagen</b>.</p>`,an:`Hojas de acetato apiladas: cada una añade algo al dibujo, y viéndolas desde arriba ves la imagen completa.`,code:`docker build -t miapp:1.0 .\ndocker image inspect miapp:1.0 --format '{{json .RootFS.Layers}}'`},
+rw:{t:'Capa escribible del contenedor',d:`<p>Cuando haces <code>docker run</code>, se agrega <b>una capa delgada de lectura/escritura</b> encima de la imagen. Todo lo que el contenedor escribe va ahí.</p><p>Al borrar el contenedor, <b>esa capa desaparece</b>. Para guardar datos de forma permanente usa <b>volúmenes</b>.</p>`,an:`Un acetato transparente encima del dibujo: puedes rayarlo, pero el original queda intacto.`,code:`docker run -d --name a miapp:1.0\ndocker diff a   # muestra qué cambió en la capa R/W\ndocker run -v datos:/app/data miapp:1.0`},
+cow:{t:'Copy-on-Write',d:`<p>Si el contenedor modifica un archivo que vive en una capa de la imagen, el archivo primero <b>se copia</b> a la capa escribible y ahí se modifica. La imagen nunca cambia.</p><p>Por eso arrancar un contenedor es casi instantáneo: no se copia nada hasta que hace falta.</p>`,an:`Fotocopiar una página del libro de la biblioteca antes de subrayarla.`},
+cache:{t:'Caché de construcción',d:`<p>Docker reutiliza una capa si la instrucción y sus archivos <b>no cambiaron</b>. En cuanto una línea cambia, <b>esa línea y todas las de abajo</b> se reconstruyen.</p><p>Regla de oro: lo que <b>menos cambia arriba</b>, lo que <b>más cambia abajo</b>.</p>`,code:`docker build -t miapp:1.1 .\n# => CACHED [2/5] WORKDIR /app\n# => CACHED [4/5] RUN pip install ...\n# => [5/5] COPY . .`},
+push:{t:'Distribución por capas',d:`<p>Al hacer <code>push</code>/<code>pull</code> se transfieren <b>capas individuales</b>, identificadas por su <code>sha256</code>. Solo viajan las que el otro lado no tiene.</p>`,code:`docker tag miapp:1.1 ghcr.io/profe/miapp:1.1\ndocker push ghcr.io/profe/miapp:1.1\n# Layer already exists  <- capas base\n# Pushed               <- solo tu código`},
+
+/* ---- Kernel ---- */
+'k-proc':{t:'El proceso del contenedor',d:`<p>Para el kernel, <code>nginx</code> es un proceso más con un PID del host (ej. <code>48213</code>). Pero gracias a los namespaces, desde dentro se ve como <b>PID 1</b>, con su propia red, hostname y sistema de archivos.</p>`,an:`Un actor en un set de filmación: dentro del set parece una ciudad entera; desde fuera es solo un estudio.`,code:`docker inspect -f '{{.State.Pid}}' web   # PID en el host\ndocker exec web ps   # PID 1 dentro`},
+'k-runc':{t:'runc construye el aislamiento',d:`<p>runc usa llamadas al sistema del kernel:</p><ul><li><code>clone()</code> con flags <code>CLONE_NEWPID</code>, <code>CLONE_NEWNET</code>, <code>CLONE_NEWNS</code>…</li><li>escribe límites en <code>/sys/fs/cgroup</code></li><li><code>pivot_root</code> para cambiar la raíz</li><li>quita capabilities y aplica seccomp</li><li><code>execve()</code> del programa final</li></ul>`,code:`# hazlo tú mismo, sin Docker:\nsudo unshare --pid --fork --mount-proc --uts --net bash\nhostname contenedor; ps aux`},
+'k-sec':{t:'Capabilities + seccomp',d:`<p>Limitan qué <b>puede hacer</b> el proceso aunque sea “root” dentro:</p><ul><li><b>Capabilities</b>: root se divide en ~40 permisos; Docker quita los peligrosos (ej. <code>SYS_ADMIN</code>).</li><li><b>seccomp</b>: filtro que bloquea llamadas al sistema peligrosas.</li><li>Además: AppArmor/SELinux, y usuarios no-root.</li></ul>`,code:`docker run --cap-drop=ALL --cap-add=NET_BIND_SERVICE nginx\ndocker run --security-opt seccomp=perfil.json app`},
+'k-ns':{t:'Namespaces: qué puede VER',d:`<p>Cada namespace “virtualiza” un recurso del kernel. El proceso solo ve <b>su versión</b> de ese recurso.</p>`,an:`Las anteojeras del caballo.`,code:`lsns              # lista namespaces\nls -l /proc/<PID>/ns`},
+'ns-pid':{t:'PID namespace',d:`<p>Árbol de procesos propio: el primer proceso es <b>PID 1</b> y no ve los procesos del host ni de otros contenedores.</p>`,code:`docker exec web ps aux`},
+'ns-net':{t:'NET namespace',d:`<p>Interfaces de red, IP, tabla de rutas y puertos <b>propios</b>. Por eso dos contenedores pueden escuchar ambos en el puerto 80. Se conecta al host con un par <code>veth</code> y un bridge (<code>docker0</code>).</p><p>En Kubernetes, los contenedores de un Pod <b>comparten</b> este namespace.</p>`,code:`docker exec web ip addr\nip link show type veth`},
+'ns-mnt':{t:'MNT namespace',d:`<p>Tabla de montajes propia: el proceso ve como <code>/</code> el sistema de archivos de la imagen (OverlayFS), no el del host.</p>`},
+'ns-uts':{t:'UTS namespace',d:`<p>Hostname propio.</p>`,code:`docker run --hostname salon-3b alpine hostname`},
+'ns-ipc':{t:'IPC namespace',d:`<p>Memoria compartida y colas de mensajes propias: no puede espiar la comunicación entre procesos de otros.</p>`},
+'ns-user':{t:'USER namespace',d:`<p>Mapea usuarios: el proceso puede ser <b>root (UID 0) dentro</b> pero un usuario sin privilegios (ej. UID 100000) <b>en el host</b>. Es la base de los contenedores “rootless”.</p>`},
+'k-cg':{t:'cgroups: cuánto puede USAR',d:`<p><b>Control groups</b> limitan y miden los recursos de un grupo de procesos. Así un contenedor no puede acaparar toda la máquina.</p><p>Los <code>resources.limits</code> de Kubernetes y las flags <code>--memory</code>/<code>--cpus</code> de Docker se traducen en cgroups.</p>`,code:`docker run --memory=256m --cpus=0.5 nginx\ncat /sys/fs/cgroup/system.slice/docker-<ID>.scope/memory.max`},
+'cg-cpu':{t:'cgroup: CPU',d:`<p>Limita el tiempo de CPU. <code>--cpus=0.5</code> = medio núcleo. Si se pasa, el kernel lo <b>frena</b> (throttling), pero no lo mata.</p>`},
+'cg-mem':{t:'cgroup: Memoria',d:`<p>Límite de RAM. Si el proceso lo supera, el kernel lo <b>mata</b> (OOM Killer). En Kubernetes verás el pod con estado <code>OOMKilled</code>.</p>`,code:`kubectl describe pod web-1 | grep -i oom`},
+'cg-pids':{t:'cgroup: PIDs',d:`<p>Número máximo de procesos. Protege al host de una “fork bomb”.</p>`,code:`docker run --pids-limit=100 app`},
+'cg-io':{t:'cgroup: I/O',d:`<p>Limita la velocidad de lectura/escritura en disco.</p>`},
+'k-ovl':{t:'OverlayFS',d:`<p>Sistema de archivos de “capas superpuestas” del kernel. Une las capas de la imagen (solo lectura) con la capa del contenedor (escritura) y las presenta como <b>un único directorio</b>.</p>`,code:`mount | grep overlay\ndocker inspect web --format '{{json .GraphDriver.Data}}'`},
+'ovl-lower':{t:'lowerdir',d:`<p>Las capas de la imagen, de <b>solo lectura</b>, compartidas por todos los contenedores de esa imagen.</p>`},
+'ovl-upper':{t:'upperdir',d:`<p>La capa escribible de <b>este</b> contenedor. Aquí caen los archivos nuevos, modificados (copy-on-write) y las marcas de borrado (<i>whiteouts</i>).</p>`},
+'ovl-merged':{t:'merged',d:`<p>La vista combinada. Es lo que el proceso ve como <code>/</code> tras el <code>pivot_root</code>.</p>`},
+};
+
+/* ============ diagramas ============ */
+function svgPanorama(){
+  return svgWrap([
+    grp('cluster',15,15,970,590,'Clúster de Kubernetes','k8s-g','cluster'),
+    grp('cp',35,50,190,535,'Control Plane','cp-g','cp'),
+    box('cp-api',50,90,160,58,'API Server',null,'cp','api'),
+    box('cp-etcd',50,165,160,58,'etcd',null,'store','etcd'),
+    box('cp-sched',50,240,160,58,'Scheduler',null,'cp','sched'),
+    box('cp-cm',50,315,160,58,'Controllers',null,'cp','cm'),
+    grp('node1',245,50,360,535,'Nodo 1 · máquina física o VM','node-g','node'),
+    box('n1-kubelet',262,85,158,50,'kubelet','agente','k8s','kubelet'),
+    box('n1-rt',430,85,158,50,'containerd','runtime','docker','rt'),
+    grp('pod1',262,150,326,200,'Pod · IP 10.244.1.5','pod-g','pod'),
+    grp('ctr1',280,185,290,145,'Contenedor (de una imagen)','ctr-g','container'),
+    box('proc1',298,228,254,80,'Proceso: nginx','vista aislada + recursos limitados','proc','proc'),
+    grp('pod2',262,368,326,200,'Pod · IP 10.244.1.6','pod-g','pod'),
+    grp('ctr2a',278,403,142,145,'Contenedor','ctr-g','container'),
+    box('proc2a',290,446,118,80,'app','Python','proc','proc'),
+    grp('ctr2b',430,403,142,145,'Contenedor','ctr-g','container'),
+    box('proc2b',442,446,118,80,'sidecar','logs','proc','proc'),
+    grp('node2',625,50,345,535,'Nodo 2','node-g','node'),
+    box('n2-kubelet',642,85,150,50,'kubelet','agente','k8s','kubelet'),
+    box('n2-rt',802,85,150,50,'containerd','runtime','docker','rt'),
+    grp('pod3',642,150,310,200,'Pod · IP 10.244.2.8','pod-g','pod'),
+    grp('ctr3',660,185,274,145,'Contenedor','ctr-g','container'),
+    box('proc3',678,228,238,80,'Proceso: nginx','otra réplica','proc','proc'),
+    grp('pod4',642,368,310,200,'Pod · IP 10.244.2.9','pod-g','pod'),
+    grp('ctr4',660,403,274,145,'Contenedor','ctr-g','container'),
+    box('proc4',678,446,238,80,'Proceso: redis','base de datos en memoria','proc','proc'),
+  ].join(''));
+}
+function svgArch(){
+  const node=(n,oy)=>[
+    grp('w'+n,590,15+oy,395,285,'Worker Node '+n,'node-g','worker'),
+    box('kubelet'+n,608,55+oy,170,60,'kubelet','agente del nodo','k8s','kubelet'),
+    box('proxy'+n,798,55+oy,170,60,'kube-proxy','reglas de red','k8s','proxy'),
+    box('rt'+n,608,140+oy,170,60,'containerd','container runtime','docker','rt'),
+    box('cni'+n,608,222+oy,170,56,'CNI','red de pods','k8s','cni'),
+    grp('pods'+n,798,135+oy,170,148,'Pods','pod-g','pod'),
+    box('p'+n+'a',812,163+oy,142,30,'web-'+(n==1?'7c9f-a1':'7c9f-c3'),null,'proc mini','pod'),
+    box('p'+n+'b',812,201+oy,142,30,'web-'+(n==1?'7c9f-b2':'redis-0'),null,'proc mini','pod'),
+    box('p'+n+'c',812,239+oy,142,30,'(espacio libre)',null,'store mini','pod'),
+  ].join('');
+  return svgWrap([
+    grp('cpg',158,15,410,590,'Control Plane','cp-g','cpg'),
+    node(1,0), node(2,305),
+    line('e-kubectl',135,310,178,310,{label:'HTTPS',ly:298}),
+    line('e-sched',265,130,265,263,{both:1,label:'watch / bind'}),
+    line('e-cm',455,130,455,263,{both:1,label:'watch / crear'}),
+    line('e-etcd',265,357,265,478,{both:1,label:'leer / guardar'}),
+    line('e-ccm',455,478,455,357,{both:1}),
+    edge('e-kubelet1','M608 85 C 575 85, 575 285, 542 290',{both:1,label:'watch',lx:572,ly:180}),
+    edge('e-kubelet2','M608 390 C 575 390, 575 335, 542 330',{both:1,label:'watch',lx:572,ly:372}),
+    line('e-rt1',693,115,693,138),
+    line('e-rt2',693,420,693,443),
+    line('e-pods1',778,170,796,178),
+    line('e-pods2',778,475,796,483),
+    box('user',15,270,120,80,'kubectl','tú / CI-CD','user','user'),
+    box('sched',180,60,170,70,'kube-scheduler','¿en qué nodo?','cp','sched'),
+    box('cm',370,60,180,70,'controller-manager','bucles de control','cp','cm'),
+    box('api',180,265,370,90,'kube-apiserver','la puerta de entrada (API REST)','api','api'),
+    box('etcd',180,480,170,80,'etcd','estado del clúster','store','etcd'),
+    box('ccm',370,480,180,80,'cloud-controller','balanceadores, discos','cp','ccm'),
+  ].join(''));
+}
+function svgObjects(){
+  return svgWrap([
+    line('e-ing',110,90,110,228),
+    box('ing',20,20,180,70,'Ingress','app.miescuela.mx','net','ing'),
+    box('svc',20,230,180,80,'Service: web','ClusterIP 10.96.0.12','net','svc'),
+    box('deploy',300,20,440,70,'Deployment: web','deseado: 3 réplicas · nginx:1.25','k8s','deploy'),
+    '<g id="rsLayer"></g><g id="podLayer"></g>',
+    `<text x="20" y="470" style="font:700 15px Inter;fill:#0f172a" id="stDes"></text>`,
+    `<text x="20" y="498" style="font:600 14px Inter;fill:#475569" id="stAct"></text>`,
+    `<text x="20" y="540" style="font:500 12.5px Inter;fill:#64748b">Haz clic en un pod para “matarlo” y mira cómo el controlador lo repone.</text>`,
+    line('e-l1',712,472,738,472), line('e-l2',850,472,876,472),
+    edge('e-l3','M930 495 C 930 560, 655 560, 655 495'),
+    box('loop-obs',600,450,110,44,'Observar',null,'cp loopb','loop'),
+    box('loop-cmp',740,450,110,44,'Comparar',null,'cp loopb','loop'),
+    box('loop-act',878,450,105,44,'Actuar',null,'cp loopb','loop'),
+  ].join(''),'0 0 1000 580');
+}
+function svgRuntime(){
+  return svgWrap([
+    line('e-cli',140,100,140,148,{label:'REST · docker.sock',lx:205,ly:128}),
+    edge('e-dockerd','M140 220 C 140 250, 330 245, 380 250',{label:'gRPC',lx:250,ly:232}),
+    line('e-kubelet',860,100,860,148,{label:'CRI'}),
+    edge('e-cri','M860 220 C 860 250, 680 245, 620 250',{label:'gRPC',lx:770,ly:232}),
+    line('e-reg',330,300,242,300,{label:'pull',ly:292}),
+    edge('e-snap','M370 330 C 330 380, 290 410, 242 415',{label:'descomprime',lx:300,ly:372}),
+    edge('e-bundle','M640 330 C 700 360, 720 385, 758 395',{label:'genera',lx:710,ly:362}),
+    line('e-shim',410,330,410,368,{label:'lanza',lx:438}),
+    line('e-runc',490,400,508,400),
+    line('e-rbundle',670,412,758,420,{label:'lee',ly:405}),
+    line('e-rctr',590,430,590,468,{label:'crea',lx:615}),
+    line('e-sctr',410,430,410,468,{label:'stdio',lx:440}),
+    line('e-kern',500,530,500,558,{label:'syscalls',lx:545}),
+    box('cli',40,30,200,70,'docker CLI','docker run nginx','docker','cli'),
+    box('dockerd',40,150,200,70,'dockerd','Docker Engine','docker','dockerd'),
+    box('kubelet5',760,30,200,70,'kubelet','Kubernetes','k8s','kubelet'),
+    box('cri',760,150,200,70,'CRI','interfaz estándar','k8s','cri'),
+    box('containerd',330,250,340,80,'containerd','runtime de alto nivel','docker','containerd'),
+    box('registry',40,265,200,70,'Registry','Docker Hub, GHCR, ECR','store','registry'),
+    box('snap',40,380,200,70,'Snapshots','capas descomprimidas','store','snap'),
+    box('bundle',760,370,200,80,'Bundle OCI','config.json + rootfs/','store','bundle'),
+    box('shim',330,370,160,60,'containerd-shim','uno por contenedor','docker','shim'),
+    box('runc',510,370,160,60,'runc','runtime de bajo nivel','low','runc'),
+    box('ctr5',330,470,340,60,'Contenedor = proceso aislado','nginx · PID 1 en su namespace','proc','ctr5'),
+    box('kernel5',20,560,960,50,'Kernel de Linux','namespaces · cgroups · OverlayFS · seccomp','kernel','kernel'),
+  ].join(''));
+}
+function svgImages(){
+  const lines=['FROM python:3.12-slim','WORKDIR /app','COPY requirements.txt .','RUN pip install -r requirements.txt','COPY . .','CMD ["python","app.py"]'];
+  const ly={1:[540,420,420,60],2:[540,378,420,34],3:[540,336,420,34],4:[540,264,420,64],5:[540,220,420,36],6:[540,178,420,32]};
+  const lid={1:'ly-base',2:'ly-workdir',3:'ly-req',4:'ly-pip',5:'ly-code',6:'ly-cmd'};
+  const lab={1:['Capas base · python:3.12-slim','Debian mínimo + Python · ~45 MB'],2:['WORKDIR /app','~0 B'],3:['requirements.txt','1 KB'],4:['Dependencias de pip','~30 MB'],5:['Tu código','200 KB'],6:['CMD → metadatos (no es capa)',null]};
+  const cls={1:'docker',2:'docker',3:'docker',4:'docker',5:'docker',6:'meta'};
+  let out=[grp('dfg',20,20,440,380,'Dockerfile','node-g','img6'), grp('img6',525,150,450,345,'Imagen miapp:1.0 · solo lectura','img-g','img6')];
+  lines.forEach((l,i)=>{const n=i+1,y=55+i*56; const L=ly[n]; out.push(edge('e-df'+n,`M448 ${y+21} C 495 ${y+21}, 495 ${L[1]+L[3]/2}, 538 ${L[1]+L[3]/2}`));});
+  lines.forEach((l,i)=>{const n=i+1,y=55+i*56; out.push(codeLine('df'+n,35,y,410,42,l,'df'+n));});
+  for(let n=1;n<=6;n++){const L=ly[n]; out.push(L[3]<40?box(lid[n],L[0],L[1],L[2],L[3],lab[n][0]+(lab[n][1]?' · '+lab[n][1]:''),null,cls[n],lid[n]):box(lid[n],L[0],L[1],L[2],L[3],lab[n][0],lab[n][1],cls[n],lid[n]));}
+  out.push(line('e-rw1',640,118,640,148), line('e-rw2',860,118,860,148));
+  out.push(box('rw1',540,55,200,62,'Contenedor A','capa escribible (R/W)','rw','rw'));
+  out.push(box('rw2',760,55,200,62,'Contenedor B','capa escribible (R/W)','rw','rw'));
+  out.push(box('cache',20,420,440,70,'Caché de build','línea sin cambios = capa reutilizada','meta','cache'));
+  out.push(box('push',20,510,440,70,'Registry: push / pull por capas','cada capa identificada por sha256','store','push'));
+  out.push(box('cow',540,510,420,70,'Copy-on-Write','modificar = copiar a la capa R/W','rw','cow'));
+  return svgWrap(out.join(''),'0 0 1000 600');
+}
+function svgKernel(){
+  return svgWrap([
+    grp('k-ns',20,15,330,385,'Namespaces → qué puede VER','ns-g','k-ns'),
+    grp('k-cg',650,15,330,385,'cgroups → cuánto puede USAR','cg-g','k-cg'),
+    grp('k-ovl',20,418,960,122,'OverlayFS → su sistema de archivos','ovl-g','k-ovl'),
+    line('e-k-runc',500,212,500,248,{label:'execve',lx:535}),
+    line('e-k-sec',500,140,500,108,{label:'aplica',lx:535}),
+    line('e-k-ns',380,300,352,300),
+    line('e-k-cg',620,300,648,300),
+    line('e-k-ovl',500,350,500,452,{label:'pivot_root → /',lx:555,ly:395}),
+    line('e-o1',320,488,358,488), line('e-o2',640,488,678,488),
+    box('ns-pid',35,52,145,104,'PID','procesos propios','k8s','ns-pid'),
+    box('ns-net',190,52,145,104,'NET','IP, puertos, rutas','k8s','ns-net'),
+    box('ns-mnt',35,166,145,104,'MNT','montajes propios','k8s','ns-mnt'),
+    box('ns-uts',190,166,145,104,'UTS','hostname','k8s','ns-uts'),
+    box('ns-ipc',35,280,145,104,'IPC','memoria compartida','k8s','ns-ipc'),
+    box('ns-user',190,280,145,104,'USER','root dentro ≠ root fuera','k8s','ns-user'),
+    box('cg-cpu',665,52,145,160,'CPU','--cpus=0.5','low','cg-cpu'),
+    box('cg-mem',820,52,145,160,'Memoria','--memory=256m','low','cg-mem'),
+    box('cg-pids',665,224,145,160,'PIDs','máx. procesos','low','cg-pids'),
+    box('cg-io',820,224,145,160,'I/O','disco','low','cg-io'),
+    box('k-sec',380,30,240,78,'Capabilities + seccomp','qué puede HACER','sec','k-sec'),
+    box('k-runc',380,142,240,70,'runc','clone() · cgroups · pivot_root','low','k-runc'),
+    box('k-proc',380,250,240,100,'nginx','PID 1 dentro · PID 48213 en el host','proc','k-proc'),
+    box('ovl-lower',40,455,280,66,'lowerdir','capas de la imagen (RO)','proc','ovl-lower'),
+    box('ovl-upper',360,455,280,66,'upperdir','capa del contenedor (RW)','rw','ovl-upper'),
+    box('ovl-merged',680,455,280,66,'merged','lo que el proceso ve como /','docker','ovl-merged'),
+    box('k-kernel',20,556,960,52,'Kernel de Linux (compartido por todos los contenedores)',null,'kernel','kernel'),
+  ].join(''));
+}
+
+/* ============ niveles ============ */
+const LEVELS=[
+{key:'panorama',nav:'Panorama',title:'Nivel 1 · El panorama: cajas dentro de cajas',hint:'Haz clic en cualquier caja o recorre paso a paso',svg:svgPanorama,
+ intro:{t:'¿Cómo se relacionan Docker y Kubernetes?',d:`<p><b>Docker</b> empaqueta tu aplicación en una <b>imagen</b> y la ejecuta como <b>contenedor</b> en una máquina.</p><p><b>Kubernetes</b> <b>orquesta</b> miles de contenedores en muchas máquinas: decide dónde corren, los reinicia si fallan, los escala y los conecta en red.</p><p>Vamos de afuera hacia adentro: <b>Clúster → Nodo → Pod → Contenedor → Proceso</b>.</p>`,an:`Docker es el contenedor de barco estándar. Kubernetes es el puerto completo: grúas, barcos, rutas y la torre de control.`},
+ steps:[
+  {hl:['cluster'],t:'1. El clúster',d:`<p>Todo empieza con un <b>clúster</b>: varias máquinas que trabajan juntas como si fueran una sola.</p>`},
+  {hl:['cp','cp-api','cp-etcd','cp-sched','cp-cm'],t:'2. El Control Plane',d:`<p>El <b>cerebro</b>: recibe lo que pides, lo guarda y decide qué hacer. No ejecuta tus apps.</p>`},
+  {hl:['node1','node2'],t:'3. Los nodos',d:`<p>Las máquinas que hacen el trabajo. Puedes tener 2 o 5,000. Si un nodo muere, sus pods se recrean en otro.</p>`},
+  {hl:['n1-kubelet','n2-kubelet','n1-rt','n2-rt'],t:'4. Agentes del nodo',d:`<p>En cada nodo, <b>kubelet</b> recibe órdenes del control plane y <b>containerd</b> crea los contenedores.</p>`},
+  {hl:['pod1','pod2','pod3','pod4'],t:'5. Los pods',d:`<p>Kubernetes no maneja contenedores sueltos sino <b>pods</b>: cápsulas con 1 o más contenedores que comparten IP. Mira el Pod 2: una app y un <i>sidecar</i> juntos.</p>`},
+  {hl:['ctr1','ctr2a','ctr2b','ctr3','ctr4'],t:'6. Los contenedores',d:`<p>Dentro de cada pod viven <b>contenedores</b>, creados a partir de <b>imágenes</b> (las que construyes con <code>docker build</code>).</p>`},
+  {hl:['proc1','proc2a','proc2b','proc3','proc4'],t:'7. Los procesos',d:`<p>Y en el fondo… cada contenedor es <b>un proceso de Linux aislado</b>. Esa es la idea que vamos a desmontar en los niveles siguientes.</p>`},
+  {hl:['n1-rt','n2-rt','ctr1','ctr2a','ctr2b','ctr3','ctr4'],t:'8. ¿Dónde entra Docker?',d:`<p><b>Docker</b> se usa para <b>construir</b> imágenes y correr contenedores en una sola máquina (tu laptop).</p><p><b>Kubernetes</b> toma esas mismas imágenes y las ejecuta en el clúster con <b>containerd</b>. Mismo formato (OCI), distinta escala.</p>`},
+ ]},
+{key:'arquitectura',nav:'Arquitectura K8s',title:'Nivel 2 · Arquitectura de Kubernetes',hint:'Haz clic en cada componente para ver qué hace',svg:svgArch,
+ intro:{t:'Las piezas de Kubernetes',d:`<p>A la izquierda, el <b>Control Plane</b> (decide). A la derecha, los <b>Worker Nodes</b> (ejecutan).</p><p>Regla de oro: <b>todos los componentes hablan solo con el API Server</b>. Nadie habla directamente con etcd ni con otros componentes.</p><p>Haz clic en cada caja. En el <b>Nivel 4</b> verás cómo colaboran en un despliegue real.</p>`,an:`Una empresa de mensajería: la oficina central (control plane) recibe pedidos y planea rutas; las sucursales (nodos) entregan los paquetes.`},
+ steps:[
+  {hl:['user','e-kubectl','api'],pk:['e-kubectl'],t:'Entrada: kubectl → API Server',d:`<p>Tú (o tu pipeline) hablas con el clúster <b>solo a través del API Server</b>.</p>`},
+  {hl:['api','etcd','e-etcd'],pk:['e-etcd'],t:'Memoria: etcd',d:`<p>El API Server es el único que lee y escribe en <b>etcd</b>, la base de datos del clúster.</p>`},
+  {hl:['sched','cm','ccm','e-sched','e-cm','e-ccm','api'],pk:['!e-sched','!e-cm'],t:'Los que deciden',d:`<p><b>Scheduler</b> y <b>controllers</b> se suscriben (<i>watch</i>) a cambios en el API Server y responden escribiendo de vuelta.</p>`},
+  {hl:['w1','w2','kubelet1','kubelet2','e-kubelet1','e-kubelet2','api'],pk:['!e-kubelet1','!e-kubelet2'],t:'Los que ejecutan',d:`<p>Cada <b>kubelet</b> pregunta al API Server: “¿qué pods me tocan?”, y los pone a correr.</p>`},
+  {hl:['kubelet1','rt1','e-rt1','pods1','e-pods1','p1a','p1b','kubelet2','rt2','e-rt2','pods2','e-pods2','p2a','p2b'],pk:['e-rt1','e-pods1'],t:'Dentro del nodo',d:`<p>kubelet → <b>containerd</b> → contenedores dentro de <b>pods</b>. La red la ponen <b>CNI</b> y <b>kube-proxy</b>.</p>`},
+ ]},
+{key:'objetos',nav:'Objetos y auto-reparación',title:'Nivel 3 · Objetos: Deployment, ReplicaSet, Pod, Service',hint:'Simulación interactiva: juega con los botones',svg:svgObjects,sim:true,
+ intro:{t:'Estado deseado vs. estado actual',d:`<p>En Kubernetes <b>declaras</b> lo que quieres en un archivo YAML (un <b>Deployment</b>), y los controladores trabajan para que la realidad coincida.</p><p>Prueba esto en clase:</p><ul><li><b>Mata un pod</b> (clic sobre él) → se repone solo.</li><li><b>Sube o baja réplicas</b> → escala.</li><li><b>Actualiza la imagen</b> → rolling update sin caída.</li><li><b>Envía peticiones</b> → el Service reparte la carga.</li></ul>`,an:`Un termostato: tú fijas 22 °C; él enciende o apaga el clima las veces que haga falta.`}},
+{key:'viaje',nav:'El viaje de un deploy',title:'Nivel 4 · ¿Qué pasa cuando ejecutas kubectl apply?',hint:'Pulsa ▶ para seguir la petición paso a paso',svg:svgArch,
+ intro:{t:'kubectl apply -f web.yaml',d:`<p>Sigamos un <b>Deployment con 3 réplicas</b> desde que presionas Enter hasta que los contenedores están corriendo.</p><p>Fíjate en que <b>nadie le da órdenes directas a nadie</b>: cada componente observa el API Server y reacciona. Es una coreografía, no una cadena de mando.</p>`,code:`kubectl apply -f web.yaml\nkubectl get pods -w   # míralo en vivo`},
+ steps:[
+  {hl:['user','e-kubectl','api'],pk:['e-kubectl'],t:'1. Envías el YAML',d:`<p><code>kubectl</code> lee tu archivo y lo envía por HTTPS al <b>API Server</b>.</p>`,code:`kubectl apply -f web.yaml`},
+  {hl:['api'],t:'2. El API Server lo revisa',d:`<p><b>Autenticación</b> (¿quién eres?) → <b>Autorización RBAC</b> (¿puedes crear Deployments?) → <b>Admission</b> (¿cumple las políticas?) → <b>Validación</b> del esquema.</p>`},
+  {hl:['api','etcd','e-etcd'],pk:['e-etcd'],t:'3. Se guarda en etcd',d:`<p>El Deployment queda guardado en <b>etcd</b>. Para kubectl el trabajo terminó: responde <code>deployment.apps/web created</code>.</p><p>¡Pero todavía no corre nada!</p>`},
+  {hl:['cm','e-cm','api'],pk:['!e-cm','e-cm'],t:'4. Los controladores reaccionan',d:`<p>El <b>Deployment controller</b> ve el nuevo objeto y crea un <b>ReplicaSet</b>. El <b>ReplicaSet controller</b> ve que faltan 3 pods y los crea.</p><p>Los pods quedan en estado <code>Pending</code>: aún no tienen nodo.</p>`},
+  {hl:['sched','e-sched','api'],pk:['!e-sched','e-sched'],t:'5. El scheduler elige nodo',d:`<p>El <b>scheduler</b> ve 3 pods sin nodo. Filtra nodos, los puntúa y escribe la asignación (<code>spec.nodeName</code>) de cada pod.</p>`},
+  {hl:['kubelet1','kubelet2','e-kubelet1','e-kubelet2','api'],pk:['!e-kubelet1','!e-kubelet2'],t:'6. Los kubelets se enteran',d:`<p>El <b>kubelet</b> de cada nodo está observando: “¡hay un pod asignado a mí!”.</p>`},
+  {hl:['kubelet1','rt1','e-rt1','kubelet2','rt2','e-rt2'],pk:['e-rt1','e-rt2'],t:'7. kubelet → runtime (CRI)',d:`<p>kubelet le pide a <b>containerd</b>, vía CRI, que cree el pod: primero un <i>sandbox</i> (contenedor <code>pause</code> que guarda la red), luego los contenedores.</p>`},
+  {hl:['rt1','rt2','cni1','cni2','pods1','pods2','p1a','p1b','p2a','e-pods1','e-pods2'],pk:['e-pods1','e-pods2'],t:'8. Imagen, red y arranque',d:`<p>containerd <b>descarga la imagen</b> si no la tiene, el plugin <b>CNI</b> le asigna una IP al pod y <b>runc</b> arranca los contenedores. (Lo vemos en los niveles 5 a 7).</p>`},
+  {hl:['kubelet1','kubelet2','e-kubelet1','e-kubelet2','api','etcd','e-etcd'],pk:['e-kubelet1','e-etcd'],t:'9. Se reporta el estado',d:`<p>kubelet informa al API Server: el pod está <code>Running</code> y <code>Ready</code>. Se guarda en etcd.</p>`},
+  {hl:['proxy1','proxy2','api'],t:'10. La red se actualiza',d:`<p>El controlador de EndpointSlices agrega las IP de los pods listos al <b>Service</b>, y <b>kube-proxy</b> en cada nodo actualiza sus reglas. ¡Tu app ya recibe tráfico!</p>`,code:`kubectl get pods -o wide\nkubectl get endpointslices`},
+ ]},
+{key:'runtime',nav:'Runtime de contenedores',title:'Nivel 5 · Por dentro: de docker run a runc',hint:'Pulsa ▶ para seguir el comando hasta el kernel',svg:svgRuntime,
+ intro:{t:'¿Quién crea realmente el contenedor?',d:`<p>Ni Docker ni Kubernetes crean contenedores directamente. Ambos <b>delegan en una cadena</b>:</p><p><code>docker</code> → <code>dockerd</code> → <b>containerd</b> → <b>shim</b> → <b>runc</b> → kernel</p><p><code>kubelet</code> → <code>CRI</code> → <b>containerd</b> → … (el mismo camino)</p><p>Por eso puedes construir con Docker y ejecutar en Kubernetes: todo habla el estándar <b>OCI</b>.</p>`,an:`Una cadena de mando: el cliente (CLI) habla con el gerente (dockerd), que pasa la orden al jefe de taller (containerd), que asigna a un obrero (runc).`,code:`docker run -d -p 8080:80 nginx`},
+ steps:[
+  {hl:['cli','e-cli','dockerd'],pk:['e-cli'],t:'1. docker run → dockerd',d:`<p>El CLI manda una petición REST a <b>dockerd</b> por el socket <code>/var/run/docker.sock</code>.</p>`,code:`docker run -d -p 8080:80 nginx`},
+  {hl:['dockerd','e-dockerd','containerd','registry','e-reg'],pk:['e-dockerd','!e-reg'],t:'2. Conseguir la imagen',d:`<p>dockerd le pide a <b>containerd</b> la imagen <code>nginx</code>. Si no está en local, se descarga del <b>registry</b> capa por capa, verificando cada <code>sha256</code>.</p>`,code:`Unable to find image 'nginx:latest' locally\nlatest: Pulling from library/nginx\na2abf6c4d29d: Pull complete`},
+  {hl:['containerd','e-snap','snap'],pk:['e-snap'],t:'3. Preparar el sistema de archivos',d:`<p>Las capas se descomprimen como <b>snapshots</b> y se apilan con OverlayFS (más en el Nivel 6).</p>`},
+  {hl:['containerd','e-bundle','bundle'],pk:['e-bundle'],t:'4. Generar el bundle OCI',d:`<p>containerd escribe el <code>config.json</code>: comando, variables, namespaces, límites, puertos, montajes. Junto con el <code>rootfs/</code> forma el <b>bundle</b>.</p>`},
+  {hl:['containerd','e-shim','shim'],pk:['e-shim'],t:'5. Lanzar el shim',d:`<p>containerd arranca un <b>containerd-shim</b> dedicado a este contenedor.</p>`},
+  {hl:['shim','e-runc','runc','e-rbundle','bundle'],pk:['e-runc','e-rbundle'],t:'6. El shim llama a runc',d:`<p><b>runc</b> lee el bundle y se pone a trabajar con el kernel.</p>`},
+  {hl:['runc','e-rctr','ctr5','e-kern','kernel5'],pk:['e-rctr','e-kern'],t:'7. runc crea el contenedor',d:`<p>runc pide al <b>kernel</b> namespaces y cgroups, cambia la raíz del sistema de archivos y ejecuta <code>nginx</code>. Detalle en el Nivel 7.</p>`},
+  {hl:['shim','e-sctr','ctr5'],pk:['e-sctr'],t:'8. runc termina, el shim se queda',d:`<p>runc <b>sale</b>. El <b>shim</b> se queda como padre del proceso: guarda la salida, el código de salida, y permite reiniciar dockerd/containerd sin matar el contenedor.</p>`,code:`ps -ef --forest | grep -A1 containerd-shim`},
+  {hl:['kubelet5','e-kubelet','cri','e-cri','containerd'],pk:['e-kubelet','e-cri'],t:'9. El camino de Kubernetes',d:`<p>En Kubernetes no hay <code>dockerd</code>: <b>kubelet</b> habla con containerd por <b>CRI</b>, y desde ahí el camino es <b>idéntico</b> (pasos 2 a 8).</p><p>Desde Kubernetes 1.24 se retiró <i>dockershim</i>. Tus imágenes Docker siguen funcionando igual.</p>`},
+ ]},
+{key:'imagenes',nav:'Imágenes y capas',title:'Nivel 6 · Imágenes: un Dockerfile se convierte en capas',hint:'Pulsa ▶ para construir la imagen línea por línea',svg:svgImages,
+ intro:{t:'¿Qué es realmente una imagen?',d:`<p>Una imagen <b>no es un disco virtual</b>. Es una <b>pila de capas de solo lectura</b> + un archivo de metadatos.</p><p>Cada instrucción del Dockerfile que modifica archivos (<code>FROM</code>, <code>COPY</code>, <code>RUN</code>…) produce una <b>capa</b> con solo las diferencias.</p>`,an:`Hojas de acetato apiladas en un retroproyector: cada una añade algo, y desde arriba ves el dibujo completo.`,code:`docker build -t miapp:1.0 .\ndocker history miapp:1.0`},
+ steps:[
+  {hl:['df1','e-df1','ly-base','img6'],pk:['e-df1'],t:'1. FROM: la base',d:`<p>Se descargan las capas de <code>python:3.12-slim</code>. No partes de cero: heredas un sistema mínimo con Python.</p>`},
+  {hl:['df2','e-df2','ly-workdir'],pk:['e-df2'],t:'2. WORKDIR',d:`<p>Una capa diminuta con el directorio <code>/app</code>.</p>`},
+  {hl:['df3','e-df3','ly-req'],pk:['e-df3'],t:'3. COPY requirements.txt',d:`<p>Copiamos <b>solo</b> la lista de dependencias. Truco de caché: explicado en el paso 10.</p>`},
+  {hl:['df4','e-df4','ly-pip'],pk:['e-df4'],t:'4. RUN pip install',d:`<p>Docker ejecuta el comando en un contenedor temporal y <b>guarda los archivos nuevos</b> como capa. La más pesada.</p>`},
+  {hl:['df5','e-df5','ly-code'],pk:['e-df5'],t:'5. COPY . .',d:`<p>Tu código, en una capa pequeña arriba de todo.</p>`},
+  {hl:['df6','e-df6','ly-cmd'],pk:['e-df6'],t:'6. CMD',d:`<p>No crea archivos: se guarda como <b>metadato</b>. La imagen <code>miapp:1.0</code> está lista.</p>`},
+  {hl:['rw1','e-rw1','img6','ly-base','ly-workdir','ly-req','ly-pip','ly-code'],pk:['e-rw1'],t:'7. docker run → capa escribible',d:`<p>Al arrancar un contenedor se agrega <b>una capa delgada de escritura</b> encima. La imagen no se toca.</p>`,code:`docker run -d --name a miapp:1.0`},
+  {hl:['rw1','rw2','e-rw1','e-rw2','img6','ly-base','ly-workdir','ly-req','ly-pip','ly-code'],pk:['e-rw1','e-rw2'],t:'8. Capas compartidas',d:`<p>Un segundo contenedor <b>comparte</b> todas las capas de la imagen y solo tiene su propia capa R/W. 100 contenedores ≠ 100 copias de la imagen.</p>`},
+  {hl:['cow','rw1','ly-code'],t:'9. Copy-on-Write',d:`<p>Si el contenedor edita un archivo de la imagen, primero se <b>copia</b> a su capa R/W. Si borras el contenedor, se pierden esos cambios: para datos, usa <b>volúmenes</b>.</p>`},
+  {hl:['cache','df5','e-df5','ly-code','df1','df2','df3','df4'],t:'10. La caché de construcción',d:`<p>Cambias una línea de tu código y vuelves a construir: las capas 1-4 dicen <code>CACHED</code> y solo se reconstruye la 5. ¡Segundos en vez de minutos!</p><p>Si hubieras puesto <code>COPY . .</code> antes del <code>pip install</code>, cada cambio reinstalaría todas las dependencias.</p>`,code:`=> CACHED [2/5] WORKDIR /app\n=> CACHED [3/5] COPY requirements.txt .\n=> CACHED [4/5] RUN pip install -r requirements.txt\n=> [5/5] COPY . .`},
+  {hl:['push','ly-base','ly-workdir','ly-req','ly-pip','ly-code'],t:'11. Push y pull por capas',d:`<p>Al subir la versión nueva al registry solo viaja la capa que cambió. Lo mismo al descargar en los nodos de Kubernetes.</p>`},
+ ]},
+{key:'kernel',nav:'El kernel de Linux',title:'Nivel 7 · El fondo: namespaces, cgroups y OverlayFS',hint:'Pulsa ▶ para ver cómo el kernel construye un “contenedor”',svg:svgKernel,
+ intro:{t:'No existe un “contenedor” en el kernel',d:`<p>El kernel de Linux no tiene ningún objeto llamado “contenedor”. Lo que llamamos contenedor es la <b>combinación</b> de varias funciones del kernel aplicadas a un proceso normal:</p><ul><li><b>Namespaces</b> → qué puede <b>ver</b></li><li><b>cgroups</b> → cuánto puede <b>usar</b></li><li><b>Capabilities / seccomp</b> → qué puede <b>hacer</b></li><li><b>OverlayFS</b> → qué <b>archivos</b> ve</li></ul>`,an:`Un actor en un set de cine: parece una ciudad entera, pero es un estudio con decorados (namespaces), presupuesto limitado (cgroups) y reglas de seguridad (seccomp).`},
+ steps:[
+  {hl:['k-proc','k-kernel'],t:'1. Solo un proceso',d:`<p><code>nginx</code> es un proceso más del host, ejecutándose sobre el <b>mismo kernel</b> que todos los demás. No hay sistema operativo invitado.</p>`,code:`ps aux | grep nginx   # en el host, ¡ahí está!`},
+  {hl:['k-runc','e-k-runc','k-proc'],pk:['e-k-runc'],t:'2. runc lo prepara',d:`<p>Antes de ejecutar <code>nginx</code>, runc configura el aislamiento con llamadas al sistema y al final hace <code>execve()</code>.</p>`},
+  {hl:['k-ns','ns-pid','e-k-ns','k-proc'],t:'3. PID namespace',d:`<p>Dentro, <code>nginx</code> es <b>PID 1</b> y no ve otros procesos. En el host, su PID real es 48213.</p>`,code:`docker exec web ps aux\n# PID 1  nginx: master process`},
+  {hl:['k-ns','ns-net','e-k-ns','k-proc'],t:'4. NET namespace',d:`<p>Su propia interfaz <code>eth0</code>, IP y puertos. Se conecta al host por un cable virtual (<code>veth</code>). En un Pod, todos los contenedores comparten este namespace: por eso se hablan por <code>localhost</code>.</p>`},
+  {hl:['k-ns','ns-mnt','ns-uts','ns-ipc','ns-user','e-k-ns','k-proc'],t:'5. MNT, UTS, IPC, USER',d:`<p>Montajes, hostname, comunicación entre procesos y usuarios propios. Con USER namespace, <b>root dentro no es root fuera</b>.</p>`,code:`sudo unshare --pid --fork --mount-proc --uts bash\nhostname soy-un-contenedor\nps aux   # ¡solo ves 2 procesos!`},
+  {hl:['k-cg','cg-cpu','cg-mem','e-k-cg','k-proc'],t:'6. cgroups: CPU y memoria',d:`<p>Límites duros de recursos. Si se pasa de CPU, se <b>frena</b>. Si se pasa de memoria, el kernel lo <b>mata</b> (OOMKilled).</p><p>Esto es lo que hacen los <code>resources.limits</code> de Kubernetes.</p>`,code:`docker run --memory=256m --cpus=0.5 nginx\ndocker stats`},
+  {hl:['k-cg','cg-pids','cg-io','e-k-cg','k-proc'],t:'7. cgroups: PIDs e I/O',d:`<p>Máximo de procesos (adiós <i>fork bombs</i>) y velocidad de disco.</p>`},
+  {hl:['k-sec','e-k-sec','k-runc'],pk:['e-k-sec'],t:'8. Capabilities y seccomp',d:`<p>Aunque sea root dentro, se le quitan poderes peligrosos (montar discos, cargar módulos del kernel…) y se bloquean llamadas al sistema riesgosas.</p>`},
+  {hl:['k-ovl','ovl-lower','ovl-upper','ovl-merged','e-o1','e-o2','e-k-ovl','k-proc'],pk:['e-o1','e-o2'],t:'9. OverlayFS',d:`<p>Las capas de la imagen (<b>lowerdir</b>) + la capa del contenedor (<b>upperdir</b>) = la vista <b>merged</b>, que el proceso ve como <code>/</code> tras el <code>pivot_root</code>.</p>`,code:`mount | grep overlay`},
+  {hl:['k-kernel','k-proc','k-ns','k-cg','k-ovl'],t:'10. Conclusión: contenedor vs. máquina virtual',d:`<ul><li><b>Máquina virtual</b>: hardware virtual + su propio kernel. Más aislamiento, más pesada (GBs, arranca en minutos).</li><li><b>Contenedor</b>: proceso aislado que <b>comparte el kernel</b>. Ligero (MBs, arranca en milisegundos).</li></ul><p>Por eso en Mac/Windows, Docker Desktop corre una VM Linux pequeña: los contenedores Linux necesitan un kernel Linux.</p>`},
+ ]},
+];
+
+/* ============ motor ============ */
+let L=0, S=-1, autoT=null, selEl=null, sim=null;
+const host=document.getElementById('svgHost'), below=document.getElementById('below'), panel=document.getElementById('panel');
+
+function renderNav(){
+  document.getElementById('levels').innerHTML=LEVELS.map((l,i)=>`<button class="${i===L?'on':''}" data-l="${i}"><b>${i+1}. ${l.nav}</b>${['Clúster → proceso','Control plane y nodos','Simulación','kubectl apply','docker run → runc','Dockerfile → capas','Namespaces, cgroups'][i]}</button>`).join('');
+}
+document.getElementById('levels').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(+b.dataset.l);});
+
+function fmtCode(c){
+  const esc=c.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  return esc.split('\n').map(l=>l.trim().startsWith('#')||l.trim().startsWith('=>')?`<span class="c">${l}</span>`:l.replace(/^(\s*-?\s*)([A-Za-z]+):/,'$1<span class="k">$2</span>:')).join('\n');
+}
+function showPanel(o,{kicker,badge}={}){
+  panel.innerHTML=`${badge?`<span class="stepbadge">${badge}</span>`:''}<div class="kicker">${kicker||''}</div><h3>${o.t}</h3>${o.d||''}${o.an?`<div class="analogy"><b>💡 Analogía:</b> ${o.an}</div>`:''}${o.code?`<pre><button class="copy">Copiar</button><code>${fmtCode(o.code)}</code></pre>`:''}<div class="tip">${LEVELS[L].sim?'Clic en cualquier componente para ver su ficha.':'Clic en cualquier componente para ver su ficha · ← → para avanzar pasos · teclas 1–7 para cambiar de nivel.'}</div>`;
+  const cp=panel.querySelector('.copy');
+  if(cp)cp.onclick=()=>{try{navigator.clipboard.writeText(o.code).then(()=>{cp.textContent='¡Copiado!';setTimeout(()=>cp.textContent='Copiar',1300)},()=>{cp.textContent='No disponible'});}catch(e){cp.textContent='No disponible'}};
+  panel.scrollTop=0;
+}
+function showIntro(){const lv=LEVELS[L];showPanel(lv.intro,{kicker:`Nivel ${L+1} de ${LEVELS.length}`});}
+
+function go(i,fromHash){
+  stopAuto(); if(sim){sim.stop();sim=null;}
+  L=Math.max(0,Math.min(LEVELS.length-1,i)); S=-1;
+  const lv=LEVELS[L];
+  renderNav();
+  document.getElementById('lvlTitle').textContent=lv.title;
+  document.getElementById('lvlHint').textContent=lv.hint;
+  host.innerHTML=lv.svg();
+  if(lv.sim){ below.innerHTML=''; sim=startSim(); }
+  else renderBar();
+  showIntro();
+  if(!fromHash){try{history.replaceState(null,'','#nivel-'+(L+1))}catch(e){}}
+}
+function renderBar(){
+  const n=LEVELS[L].steps.length;
+  below.innerHTML=`<div class="bar">
+    <button class="btn" id="bReset" title="Volver a la introducción">⟲ Intro</button>
+    <button class="btn" id="bPrev">◀</button>
+    <span class="count" id="bCount"></span>
+    <button class="btn primary" id="bNext">Siguiente ▶</button>
+    <button class="btn" id="bAuto">⏵ Auto</button>
+    <div class="dots" id="bDots">${Array.from({length:n},(_,i)=>`<span data-s="${i}" title="Paso ${i+1}"></span>`).join('')}</div>
+  </div>`;
+  document.getElementById('bReset').onclick=()=>{stopAuto();step(-1)};
+  document.getElementById('bPrev').onclick=()=>{stopAuto();step(S-1)};
+  document.getElementById('bNext').onclick=()=>{stopAuto();step(S+1)};
+  document.getElementById('bAuto').onclick=toggleAuto;
+  document.getElementById('bDots').onclick=e=>{const d=e.target.closest('span');if(d){stopAuto();step(+d.dataset.s)}};
+  updBar();
+}
+function updBar(){
+  const n=LEVELS[L].steps.length, c=document.getElementById('bCount'); if(!c)return;
+  c.textContent=S<0?`Intro · ${n} pasos`:`Paso ${S+1} / ${n}`;
+  document.getElementById('bPrev').disabled=S<0;
+  document.getElementById('bNext').textContent=S>=n-1?(L<LEVELS.length-1?'Siguiente nivel ▶':'Fin ✓'):(S<0?'Empezar ▶':'Siguiente ▶');
+  document.querySelectorAll('#bDots span').forEach((d,i)=>d.className=i<S?'done':i===S?'cur':'');
+}
+function step(i){
+  const lv=LEVELS[L], n=lv.steps.length, svg=host.querySelector('svg');
+  if(i>=n){ if(L<LEVELS.length-1){go(L+1);} return;}
+  S=Math.max(-1,i);
+  svg.querySelectorAll('.hl').forEach(e=>e.classList.remove('hl'));
+  svg.querySelectorAll('.sel').forEach(e=>e.classList.remove('sel'));
+  svg.querySelector('.packets').innerHTML='';
+  if(S<0){svg.classList.remove('stepping');showIntro();updBar();return;}
+  const st=lv.steps[S];
+  svg.classList.add('stepping');
+  st.hl.forEach(id=>svg.querySelectorAll(`[data-id="${id}"]`).forEach(e=>e.classList.add('hl')));
+  (st.pk||[]).forEach((p,k)=>setTimeout(()=>{ if(LEVELS[L]===lv&&S===lv.steps.indexOf(st)) packet(p.replace('!',''),{rev:p[0]==='!'})},k*650+150));
+  showPanel(st,{kicker:lv.title,badge:`Paso ${S+1} de ${n}`});
+  updBar();
+}
+function toggleAuto(){ if(autoT){stopAuto();return;}
+  const b=document.getElementById('bAuto'); b.textContent='⏸ Pausa'; b.classList.add('primary');
+  if(S>=LEVELS[L].steps.length-1)step(-1);
+  step(S+1);
+  autoT=setInterval(()=>{ if(S>=LEVELS[L].steps.length-1){stopAuto();return;} step(S+1);},5200);
+}
+function stopAuto(){ if(autoT){clearInterval(autoT);autoT=null;} const b=document.getElementById('bAuto'); if(b){b.textContent='⏵ Auto';b.classList.remove('primary');}}
+
+function packet(edgeId,{rev=false,dur=950,color='#f59e0b'}={}){
+  const svg=host.querySelector('svg'); const p=svg&&svg.querySelector(`[data-id="${edgeId}"] path`); if(!p)return;
+  animAlong(p,{rev,dur,color});
+}
+function animAlong(p,{rev=false,dur=950,color='#f59e0b',done}={}){
+  const svg=p.ownerSVGElement, Ln=p.getTotalLength(), c=document.createElementNS(NS,'circle');
+  c.setAttribute('r',8); c.setAttribute('class','packet'); c.style.fill=color;
+  svg.querySelector('.packets').appendChild(c);
+  const t0=performance.now();
+  (function f(t){const k=Math.min(1,(t-t0)/dur), e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+    const pt=p.getPointAtLength((rev?1-e:e)*Ln); c.setAttribute('cx',pt.x); c.setAttribute('cy',pt.y);
+    if(k<1)requestAnimationFrame(f); else {setTimeout(()=>c.remove(),120); done&&done();}})(t0);
+}
+
+/* clic en componentes */
+host.addEventListener('click',e=>{
+  const g=e.target.closest('.node'); if(!g)return;
+  const it=ITEMS[g.dataset.item]; if(!it)return;
+  host.querySelectorAll('.sel').forEach(x=>x.classList.remove('sel')); g.classList.add('sel');
+  showPanel(it,{kicker:'Componente'});
+});
+host.addEventListener('keydown',e=>{ if((e.key==='Enter'||e.key===' ')&&e.target.closest('.node')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));}});
+document.addEventListener('keydown',e=>{
+  if(e.target.closest&&e.target.closest('input,textarea'))return;
+  if(/^[1-7]$/.test(e.key)){go(+e.key-1);return;}
+  if(LEVELS[L].sim)return;
+  if(e.key==='ArrowRight'){stopAuto();step(S+1);}
+  if(e.key==='ArrowLeft'){stopAuto();step(S-1);}
+  if(e.key==='Escape'){stopAuto();step(-1);}
+});
+document.getElementById('fsBtn').onclick=()=>{try{const d=document;(d.fullscreenElement?d.exitFullscreen():d.documentElement.requestFullscreen()).catch(()=>{})}catch(e){}};
+
+/* ============ simulación (nivel 3) ============ */
+function startSim(){
+  below.innerHTML=`<div class="simctl">
+    <button class="btn" id="sMinus">− réplica</button><span class="rep" id="sRep"></span><button class="btn" id="sPlus">+ réplica</button>
+    <button class="btn" id="sKill">💥 Matar pod al azar</button>
+    <button class="btn" id="sUpd">🚀 Actualizar imagen</button>
+    <button class="btn primary" id="sReq">📨 Enviar petición</button>
+    <button class="btn" id="sReset">⟲ Reiniciar</button>
+  </div><div class="simlog" id="sLog"></div>`;
+  const svg=host.querySelector('svg'), podL=svg.querySelector('#podLayer'), rsL=svg.querySelector('#rsLayer');
+  const V={'nginx:1.25':{rs:'web-7c9f',col:'#326ce5',tag:'v1.25'},'nginx:1.27':{rs:'web-5d8b',col:'#9333ea',tag:'v1.27'}};
+  let st, timer, phase=0, rr=0;
+  const rnd=()=>Math.random().toString(36).slice(2,7);
+  function log(m,c='info'){const el=document.getElementById('sLog'); if(!el)return; const d=new Date(); const ts=d.toTimeString().slice(0,8); el.insertAdjacentHTML('beforeend',`<div class="${c}">[${ts}] ${m}</div>`); el.scrollTop=el.scrollHeight;}
+  function reset(){st={desired:3,image:'nginx:1.25',pods:[]}; for(let i=0;i<3;i++)st.pods.push({id:rnd(),ver:'nginx:1.25',status:'Running',t:0}); document.getElementById('sLog').innerHTML=''; log('Deployment web: 3/3 réplicas listas','ok'); draw();}
+  function create(ver){const p={id:rnd(),ver,status:'Creating',t:performance.now()}; st.pods.push(p); log(`ReplicaSet ${V[ver].rs}: crea pod ${V[ver].rs}-${p.id} (ContainerCreating)`,'warn');}
+  function term(p,why){p.status='Terminating';p.t=performance.now(); log(`${why}: termina pod ${V[p.ver].rs}-${p.id}`,'err');}
+  function tick(){
+    const now=performance.now();
+    st.pods.forEach(p=>{ if(p.status==='Creating'&&now-p.t>1500){p.status='Running'; log(`kubelet: pod ${V[p.ver].rs}-${p.id} Running y Ready ✓`,'ok');} });
+    st.pods=st.pods.filter(p=>!(p.status==='Terminating'&&now-p.t>1100));
+    const act=st.pods.filter(p=>p.status!=='Terminating'), creating=act.some(p=>p.status==='Creating');
+    const old=act.filter(p=>p.ver!==st.image);
+    if(old.length){ // rolling update: maxSurge 1, maxUnavailable 0
+      if(!creating){
+        if(act.length<=st.desired) create(st.image);
+        else term(old[0],'Rolling update');
+      }
+      if(!st.pods.some(p=>p.ver!==st.image&&p.status!=='Terminating')&&!creating) {}
+    } else if(act.length<st.desired) create(st.image);
+    else if(act.length>st.desired){ const p=act.filter(p=>p.status==='Creating')[0]||act[act.length-1]; term(p,'ReplicaSet (sobran réplicas)'); }
+    if(old.length===0 && st._rolling && !creating && act.length===st.desired){st._rolling=false;log(`Rolling update completo: todas las réplicas usan ${st.image} 🎉`,'ok');}
+    phase=(phase+1)%3; draw();
+  }
+  function draw(){
+    const act=st.pods.filter(p=>p.status!=='Terminating'), run=st.pods.filter(p=>p.status==='Running');
+    document.getElementById('sRep').textContent=`Réplicas: ${st.desired}`;
+    svg.querySelector('[data-id="deploy"] .sub').textContent=`deseado: ${st.desired} réplicas · ${st.image}`;
+    svg.querySelector('#stDes').textContent=`Estado deseado: ${st.desired} pods con ${st.image}`;
+    const cr=st.pods.filter(p=>p.status==='Creating').length, te=st.pods.filter(p=>p.status==='Terminating').length;
+    svg.querySelector('#stAct').textContent=`Estado actual: ${run.length} Running${cr?` · ${cr} creando`:''}${te?` · ${te} terminando`:''}  ${run.length===st.desired&&!cr&&!te&&act.every(p=>p.ver===st.image)?'✓ en equilibrio':'⟳ reconciliando…'}`;
+    ['loop-obs','loop-cmp','loop-act'].forEach((id,i)=>svg.querySelector(`[data-id="${id}"]`).classList.toggle('on',i===phase));
+    // ReplicaSets
+    const vers=Object.keys(V).filter(v=>v===st.image||st.pods.some(p=>p.ver===v&&p.status!=='Terminating'));
+    const w=vers.length>1?215:440;
+    rsL.innerHTML=vers.map((v,i)=>{const x=300+i*(w+10), n=st.pods.filter(p=>p.ver===v&&p.status!=='Terminating').length, want=v===st.image?st.desired:0;
+      return line('e-rs'+i,520,90,x+w/2,118)+`<g class="node" data-id="rs${i}" data-item="rs" style="--f:#fff;--s:${V[v].col};--t:${V[v].col}"><rect x="${x}" y="120" width="${w}" height="60" rx="10"/><text x="${x+w/2}" y="141">ReplicaSet ${V[v].rs}</text><text class="sub" x="${x+w/2}" y="162">${v} · ${n}/${want} pods</text></g>`;}).join('');
+    // Pods
+    const n=st.pods.length, slot=Math.min(108,742/Math.max(n,1)), pw=slot-8;
+    let out='';
+    if(n){const last=240+(n-1)*slot+pw/2; out+=`<path d="M200 270 H${last}" stroke="#c4b5fd" stroke-width="2.5" fill="none"/>`;}
+    st.pods.forEach((p,i)=>{
+      const x=240+i*slot, cx=x+pw/2, s=p.status, col=V[p.ver].col;
+      const fill=s==='Running'?'#ecfdf3':s==='Creating'?'#fffbeb':'#fef2f2', stroke=s==='Running'?'#16a34a':s==='Creating'?'#d97706':'#dc2626';
+      const ready=s==='Running';
+      out+=`<path d="M${cx} 270 V300" stroke="${ready?'#a78bfa':'#e5e7eb'}" stroke-width="2.5" ${ready?'':'stroke-dasharray="4 4"'} fill="none"/>`;
+      out+=`<g class="podg node" data-pod="${p.id}" data-id="pod-${p.id}" data-item="pod" style="opacity:${s==='Terminating'?.55:1}"><rect class="body" x="${x}" y="300" width="${pw}" height="120" rx="10" style="fill:${fill};stroke:${stroke}"/>
+        <rect x="${x}" y="300" width="${pw}" height="22" rx="10" style="fill:${col};stroke:${col}"/><rect x="${x}" y="312" width="${pw}" height="10" style="fill:${col};stroke:none"/>
+        <text x="${cx}" y="312" style="font-size:11px;fill:#fff">${V[p.ver].tag}</text>
+        <text x="${cx}" y="345" style="font-size:${pw<80?9.5:11}px;fill:#0f172a">pod</text>
+        <text x="${cx}" y="362" style="font-size:${pw<80?9:10.5}px;fill:#334155">${p.id}</text>
+        <text x="${cx}" y="395" style="font-size:${pw<80?9:10.5}px;font-weight:700;fill:${stroke}">${s==='Creating'?'Creating…':s}</text></g>`;
+    });
+    podL.innerHTML=out;
+  }
+  function request(){
+    const ing=svg.querySelector('[data-id="e-ing"] path');
+    const run=st.pods.filter(p=>p.status==='Running');
+    animAlong(ing,{dur:600,done:()=>{
+      if(!run.length){log('Service web: 503, ningún pod Ready','err');return;}
+      const idx=st.pods.indexOf(run[rr++%run.length]); const p=st.pods[idx];
+      const n=st.pods.length, slot=Math.min(108,742/Math.max(n,1)), cx=240+idx*slot+(slot-8)/2;
+      const path=document.createElementNS(NS,'path'); path.setAttribute('d',`M200 270 H${cx} V320`); path.setAttribute('fill','none');
+      svg.querySelector('.packets').appendChild(path);
+      animAlong(path,{dur:800,color:'#9333ea',done:()=>{path.remove(); const g=podL.querySelector(`[data-pod="${p.id}"]`); if(g){g.classList.add('flash');setTimeout(()=>g.classList.remove('flash'),500);} log(`Service web → pod ${p.id} (${p.ver}) respondió 200 OK`,'info');}});
+    }});
+  }
+  document.getElementById('sMinus').onclick=()=>{if(st.desired>1){st.desired--;log(`kubectl scale --replicas=${st.desired}`,'info');draw();}};
+  document.getElementById('sPlus').onclick=()=>{if(st.desired<6){st.desired++;log(`kubectl scale --replicas=${st.desired}`,'info');draw();}};
+  document.getElementById('sKill').onclick=()=>{const c=st.pods.filter(p=>p.status==='Running'); if(!c.length)return; const p=c[Math.floor(Math.random()*c.length)]; p.status='Terminating';p.t=performance.now(); log(`💥 kubectl delete pod ${p.id} (¡simulamos una falla!)`,'err'); draw();};
+  document.getElementById('sUpd').onclick=()=>{st.image=st.image==='nginx:1.25'?'nginx:1.27':'nginx:1.25'; st._rolling=true; log(`kubectl set image deployment/web nginx=${st.image} → inicia rolling update`,'info'); draw();};
+  document.getElementById('sReq').onclick=request;
+  document.getElementById('sReset').onclick=reset;
+  podL.addEventListener('click',e=>{const g=e.target.closest('[data-pod]'); if(!g)return; const p=st.pods.find(x=>x.id===g.dataset.pod); if(p&&p.status!=='Terminating'){p.status='Terminating';p.t=performance.now();log(`💥 kubectl delete pod ${p.id}`,'err');draw();}});
+  reset(); timer=setInterval(tick,700);
+  return {stop(){clearInterval(timer);}};
+}
+
+/* inicio */
+function fromHash(){const m=(location.hash||'').match(/nivel-(\d)/); return m?+m[1]-1:0;}
+window.addEventListener('hashchange',()=>{const i=fromHash(); if(i!==L)go(i,true);});
+go(fromHash(),true);
+</script>
+</body>
+</html>

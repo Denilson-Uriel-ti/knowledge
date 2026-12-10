@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenStack: de alto a bajo nivel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f5f7fb;--card:#fff;--ink:#0f172a;--muted:#5b6476;--line:#dfe4ee;
+  --os:#e0284f;--os2:#b81d3e;--accent:#f59e0b;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;min-height:100vh}
+header{padding:14px 22px 10px;background:linear-gradient(120deg,#3b0a17,#8f1634 55%,#c2264a);color:#fff}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.01em}
+h1 span{font-weight:500;opacity:.75;font-size:14px;margin-left:8px}
+.sp{flex:1}
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:7px 12px;font:600 13px Inter,sans-serif;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.btn:hover{border-color:#94a3b8}
+.btn.primary{background:var(--os);color:#fff;border-color:var(--os)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.ghost{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.28)}
+.btn.ghost.on{background:#fff;color:var(--os2)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.danger{color:#b91c1c;border-color:#fecaca}
+nav.levels{display:flex;gap:6px;margin-top:12px;overflow-x:auto;padding-bottom:2px}
+nav.levels button{flex:none;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:999px;padding:6px 12px;font:600 12.5px Inter,sans-serif;cursor:pointer;white-space:nowrap}
+nav.levels button b{display:inline-block;width:18px;height:18px;line-height:18px;border-radius:50%;background:rgba(255,255,255,.2);margin-right:6px;font-size:11px;text-align:center}
+nav.levels button.on{background:#fff;color:var(--os2)}
+nav.levels button.on b{background:var(--os);color:#fff}
+main{flex:1;display:grid;grid-template-columns:1fr 360px;gap:16px;padding:16px 22px;min-height:0}
+.stagewrap{background:var(--card);border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.lvtitle{padding:14px 18px 4px}
+.lvtitle h2{margin:0;font-size:18px}
+.lvtitle p{margin:4px 0 0;color:var(--muted);font-size:13.5px}
+#stage{flex:1;padding:6px 14px;min-height:0;overflow:auto}
+#stage svg{width:100%;height:auto;display:block;max-height:calc(100vh - 290px)}
+.caption{border-top:1px solid var(--line);padding:12px 16px;display:flex;gap:12px;align-items:center;background:#fbfcfe}
+.caption .txt{flex:1;font-size:14.5px;line-height:1.5;min-height:44px}
+.caption .cnt{font:600 12px 'JetBrains Mono',monospace;color:var(--muted);white-space:nowrap}
+aside{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;overflow:auto;max-height:calc(100vh - 140px)}
+aside h3{margin:0 0 6px;font-size:17px}
+aside .tag{display:inline-block;font:600 11px Inter;letter-spacing:.04em;text-transform:uppercase;color:var(--os2);background:#fde7ec;border-radius:6px;padding:3px 7px;margin-bottom:10px}
+aside p{font-size:14px;line-height:1.6;margin:0 0 10px}
+.analog{background:#fff8eb;border:1px solid #fde3b0;border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.55;margin:10px 0}
+.analog b{color:#92400e}
+pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:12px;font:12.5px/1.55 'JetBrains Mono',monospace;overflow:auto;margin:0;white-space:pre-wrap}
+.codehead{display:flex;justify-content:space-between;align-items:center;margin:12px 0 6px;font-size:12px;color:var(--muted);font-weight:600}
+.codehead button{font:600 11.5px Inter;border:1px solid var(--line);background:#fff;border-radius:7px;padding:3px 8px;cursor:pointer}
+.hint{color:var(--muted);font-size:13px}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.legend span{font-size:11.5px;display:inline-flex;align-items:center;gap:5px;color:var(--muted)}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block;border:1px solid}
+/* svg */
+svg text{font-family:Inter,sans-serif}
+.bx{cursor:pointer;transition:opacity .25s}
+.bx rect{stroke-width:1.5;transition:stroke-width .2s}
+.bx:hover rect{stroke-width:3}
+.bx .t{font-weight:700;font-size:15px}
+.bx .s{font-size:12px}
+.bx.dim,.ct.dim{opacity:.22}
+.bx.hl rect{stroke-width:3.5;stroke:var(--accent)!important}
+.bx.sel rect{stroke-dasharray:6 3}
+.ct rect{fill:none;stroke-dasharray:7 5;stroke-width:1.5}
+.ct text{font-weight:700;font-size:13px}
+.ct{cursor:pointer;transition:opacity .25s}
+.ln{stroke:#9aa5b8;stroke-width:1.6;fill:none}
+.ln.dim{opacity:.2}
+.flowline{stroke:var(--accent);stroke-width:3;fill:none;stroke-dasharray:8 6;animation:dash 1s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-28}}
+.user rect{fill:#f1edff;stroke:#7c5cd6}.user .t{fill:#3b2a85}.user .s{fill:#6650b8}
+.ident rect{fill:#fff4dd;stroke:#d08a12}.ident .t{fill:#6b4204}.ident .s{fill:#94600d}
+.comp rect{fill:#e6f0fd;stroke:#2f6fd0}.comp .t{fill:#0d3a7c}.comp .s{fill:#2c5ea8}
+.net rect{fill:#e2f6f0;stroke:#159c74}.net .t{fill:#064e3b}.net .s{fill:#0f7a5a}
+.sto rect{fill:#fdeee8;stroke:#d4592c}.sto .t{fill:#7a2b10}.sto .s{fill:#a8441d}
+.infra rect{fill:#f1f2f5;stroke:#7c8496}.infra .t{fill:#2a3040}.infra .s{fill:#555d70}
+.hw rect{fill:#2a3142;stroke:#2a3142}.hw .t{fill:#fff}.hw .s{fill:#c8cfdd}
+.other rect{fill:#fdeaf2;stroke:#c9407a}.other .t{fill:#6e1a3f}.other .s{fill:#a3305f}
+.os rect{fill:#fde7ec;stroke:var(--os)}.os .t{fill:#7a1028}.os .s{fill:#a8193c}
+.ctr rect{stroke:#8f1634}.ctr text{fill:#8f1634}
+.ccp rect{stroke:#2f6fd0}.ccp text{fill:#2f6fd0}
+.cnt2 rect{stroke:#159c74}.cnt2 text{fill:#159c74}
+.cst rect{stroke:#d4592c}.cst text{fill:#d4592c}
+.cgr rect{stroke:#7c8496}.cgr text{fill:#555d70}
+/* sim */
+.simbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 8px}
+.simbar select{font:600 13px Inter;border:1px solid var(--line);border-radius:9px;padding:7px 8px}
+.simbar .q{font:600 12px 'JetBrains Mono',monospace;color:var(--muted);margin-left:auto}
+#log{font:12px/1.55 'JetBrains Mono',monospace;background:#0f172a;color:#cbd5e1;border-radius:10px;padding:10px 12px;height:150px;overflow:auto;margin-top:8px}
+#log .ok{color:#86efac}#log .er{color:#fca5a5}#log .wa{color:#fcd34d}#log .in{color:#93c5fd}
+.vm rect{cursor:pointer}
+.vm.active rect{fill:#e6f0fd;stroke:#2f6fd0}
+.vm.build rect{fill:#fff4dd;stroke:#d08a12;animation:pulse 1s ease-in-out infinite}
+.vm.error rect{fill:#fee2e2;stroke:#dc2626}
+.vm.selv rect{stroke:var(--accent);stroke-width:3.5}
+@keyframes pulse{50%{opacity:.5}}
+@media (max-width:1000px){main{grid-template-columns:1fr}aside{max-height:none}#stage svg{max-height:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>OpenStack por dentro<span>de la nube privada al kernel</span></h1>
+    <div class="sp"></div>
+    <button class="btn ghost" id="bPrev" title="Paso anterior (←)">← Anterior</button>
+    <button class="btn ghost" id="bNext" title="Paso siguiente (→)">Siguiente →</button>
+    <button class="btn ghost" id="bAuto" title="Recorrer pasos automáticamente">▶ Auto</button>
+    <button class="btn ghost" id="bFull" title="Pantalla completa">⛶</button>
+  </div>
+  <nav class="levels" id="nav"></nav>
+</header>
+<main>
+  <section class="stagewrap">
+    <div class="lvtitle"><h2 id="lvh"></h2><p id="lvp"></p></div>
+    <div id="stage"></div>
+    <div class="caption"><div class="txt" id="cap"></div><div class="cnt" id="cnt"></div></div>
+  </section>
+  <aside id="side"></aside>
+</main>
+<script>
+const INFO={
+horizon:{t:'Horizon (dashboard web)',g:'Interfaz',d:`<p>El panel web de OpenStack. Todo lo que haces con clics ahí se traduce en llamadas a las <b>mismas APIs REST</b> que usa la línea de comandos.</p>`,a:'Es el mostrador de atención: amable, pero detrás todo se hace con los mismos formularios (APIs).',code:'# Normalmente en\nhttps://<controller>/dashboard'},
+cli:{t:'CLI openstack',g:'Interfaz',d:`<p>El cliente unificado <code>openstack</code> (python-openstackclient). Lee tus credenciales de un archivo <code>openrc</code> o <code>clouds.yaml</code> y habla con cada servicio por HTTP.</p>`,a:'Un control remoto universal con un botón para cada servicio.',code:'source admin-openrc.sh\nopenstack server list\nopenstack --debug image list   # ver las peticiones HTTP'},
+sdk:{t:'APIs REST / SDK / Terraform',g:'Interfaz',d:`<p>Cada servicio expone una API REST con JSON. Sobre ella se construyen el SDK de Python, Terraform, Ansible y hasta Kubernetes (cloud-provider-openstack).</p>`,a:'Es el idioma común: cualquiera que lo hable puede pedirle cosas a la nube.',code:'curl -s -H "X-Auth-Token: $TOKEN" \\\n  http://controller:8774/v2.1/servers | jq'},
+keystone:{t:'Keystone (identidad)',g:'Identidad',d:`<p>Autentica usuarios y servicios y entrega <b>tokens</b>. También publica el <b>catálogo</b>: la lista de URLs de cada servicio. Organiza todo en <i>dominios → proyectos → usuarios</i> con <i>roles</i>.</p><p>Todos los demás servicios validan el token contra Keystone antes de hacer caso a una petición.</p>`,a:'La recepción de un hotel: te identifica, te da una tarjeta-llave (token) que abre solo las puertas de tu proyecto, y te entrega el mapa del edificio (catálogo).',code:'openstack token issue\nopenstack catalog list\nopenstack project list\nopenstack role assignment list --user alumno --names'},
+nova:{t:'Nova (cómputo)',g:'Servicio',d:`<p>Crea y gestiona <b>máquinas virtuales</b> (instancias): arrancar, apagar, redimensionar, migrar, hacer snapshots. No virtualiza por sí mismo: le da órdenes a un hipervisor (KVM vía libvirt).</p>`,a:'El jefe de obra: decide dónde se construye cada casa y manda a las cuadrillas, pero no pone los ladrillos.',code:'openstack server create --flavor m1.small \\\n  --image ubuntu-24.04 --network privada \\\n  --key-name mi-llave web-1\nopenstack server list'},
+neutron:{t:'Neutron (redes)',g:'Servicio',d:`<p>Red como servicio: redes, subredes, routers, puertos, IPs flotantes, grupos de seguridad y balanceadores. La implementación real la hacen OVS u OVN en cada nodo.</p>`,a:'La compañía de cableado y conmutadores del edificio, pero virtual: tiende cables con una llamada a la API.',code:'openstack network create privada\nopenstack subnet create --network privada \\\n  --subnet-range 10.0.0.0/24 privada-sub\nopenstack router create r1'},
+glance:{t:'Glance (imágenes)',g:'Servicio',d:`<p>Catálogo de <b>imágenes de disco</b> (Ubuntu, Rocky, Windows…) en formatos qcow2, raw, etc. Nova las descarga (o las clona en Ceph) para arrancar instancias. Los snapshots de instancias también se guardan aquí.</p>`,a:'La biblioteca de moldes: cada VM se fabrica a partir de un molde.',code:'openstack image create ubuntu-24.04 \\\n  --file noble.qcow2 --disk-format qcow2 \\\n  --container-format bare --public\nopenstack image list'},
+cinder:{t:'Cinder (almacenamiento de bloque)',g:'Servicio',d:`<p>Crea <b>volúmenes</b>: discos persistentes que se conectan a una VM como si fueran un disco más (/dev/vdb). Sobreviven aunque la VM se borre. Soporta snapshots y backups.</p>`,a:'Discos duros externos USB: los conectas a una computadora, los desconectas y los llevas a otra.',code:'openstack volume create --size 20 datos\nopenstack server add volume web-1 datos\nopenstack volume list'},
+swift:{t:'Swift (almacenamiento de objetos)',g:'Servicio',d:`<p>Guarda <b>objetos</b> (archivos) en contenedores vía HTTP, replicados normalmente 3 veces en distintos discos y servidores. No se monta como disco: se usa con PUT/GET, parecido a Amazon S3.</p>`,a:'Una paquetería con bodegas: entregas una caja con etiqueta y luego la pides por su etiqueta.',code:'openstack container create fotos\nopenstack object create fotos gato.jpg\nopenstack object list fotos'},
+placement:{t:'Placement (inventario)',g:'Servicio',d:`<p>Lleva el <b>inventario</b> de recursos de cada nodo (vCPU, RAM, disco, GPUs) y lo que ya está reservado. El scheduler le pregunta "¿quién tiene espacio para 2 vCPU y 4 GB?" y luego reserva ahí (claim).</p>`,a:'El sistema de reservaciones de un hotel: sabe cuántas habitaciones libres tiene cada piso.',code:'openstack resource provider list\nopenstack resource provider inventory list <uuid>\nopenstack allocation candidate list \\\n  --resource VCPU=2 --resource MEMORY_MB=4096'},
+heat:{t:'Heat (orquestación)',g:'Servicio',d:`<p>Infraestructura como código: describes en una plantilla YAML (HOT) redes, VMs, volúmenes y balanceadores, y Heat los crea en orden como un <b>stack</b>.</p>`,a:'Una receta: en lugar de cocinar paso a paso, entregas la receta completa y alguien la ejecuta.',code:'openstack stack create -t web.yaml mi-stack\nopenstack stack resource list mi-stack'},
+octavia:{t:'Octavia y otros',g:'Servicio',d:`<p>Servicios opcionales: <b>Octavia</b> (balanceadores de carga), <b>Designate</b> (DNS), <b>Barbican</b> (secretos), <b>Magnum</b> (clústeres de Kubernetes sobre OpenStack), <b>Ironic</b> (servidores físicos como si fueran VMs).</p>`,a:'Los servicios extra del hotel: lavandería, restaurante, estacionamiento.',code:'openstack loadbalancer create --name lb1 \\\n  --vip-subnet-id privada-sub\nopenstack coe cluster list   # Magnum'},
+mariadb:{t:'Base de datos (MariaDB/MySQL)',g:'Infraestructura',d:`<p>Cada servicio guarda su <b>estado</b> en su propia base de datos (nova, neutron, keystone…): qué instancias existen, en qué host, qué IP tienen. Suele ir en clúster Galera para alta disponibilidad.</p>`,a:'El archivo de expedientes: si se pierde, la nube olvida qué es de quién.',code:'mysql -e "SHOW DATABASES;"\nmysql nova -e "SELECT uuid,host,vm_state FROM instances LIMIT 5;"'},
+rabbitmq:{t:'Cola de mensajes (RabbitMQ)',g:'Infraestructura',d:`<p>Los componentes <b>internos</b> de un servicio no se hablan por REST, sino por RPC sobre RabbitMQ. Ejemplo: nova-conductor deja un mensaje en la cola del host <i>compute-2</i> y su nova-compute lo recoge.</p>`,a:'El sistema de radio interno de la obra: el jefe dice "cuadrilla 2, construyan la casa 7" y la cuadrilla 2 lo escucha.',code:'rabbitmqctl list_queues name messages | grep compute\nrabbitmqctl cluster_status'},
+memcached:{t:'Memcached',g:'Infraestructura',d:`<p>Caché en memoria. Keystone y Horizon la usan para guardar tokens y sesiones y no consultar la base de datos a cada rato.</p>`,a:'Notas adhesivas en el escritorio para no ir al archivo cada vez.',code:'echo stats | nc localhost 11211 | head'},
+hw:{t:'Hardware común',g:'Infraestructura',d:`<p>Servidores x86/ARM normales con Linux. OpenStack es <b>software</b>: convierte ese montón de máquinas en un pool de recursos que se reparte por API.</p>`,a:'El terreno y los materiales; OpenStack es la constructora.',code:'lscpu | grep -i virtualization\nfree -g'},
+controller:{t:'Nodo(s) controlador(es)',g:'Arquitectura',d:`<p>Ejecutan las APIs, schedulers, base de datos y cola de mensajes. En producción suelen ser 3 para alta disponibilidad, detrás de HAProxy + keepalived.</p>`,a:'La oficina central de la constructora.',code:'openstack endpoint list\nopenstack compute service list'},
+computenode:{t:'Nodo de cómputo',g:'Arquitectura',d:`<p>Donde de verdad viven las VMs. Puede haber cientos. Cada uno corre <b>nova-compute</b>, libvirt + QEMU/KVM y el agente de red de Neutron.</p>`,a:'Cada terreno donde se construyen casas.',code:'openstack hypervisor list\nopenstack hypervisor show compute-1'},
+netnode:{t:'Nodo de red',g:'Arquitectura',d:`<p>Aloja los routers virtuales (NAT, IPs flotantes), el DHCP y el servicio de metadata. Con OVN o DVR estas funciones se reparten entre los nodos de cómputo.</p>`,a:'La caseta de vigilancia por donde se entra y sale del fraccionamiento.',code:'openstack network agent list\nip netns   # qrouter-..., qdhcp-...'},
+stonode:{t:'Nodo de almacenamiento',g:'Arquitectura',d:`<p>Donde están los discos para Cinder (y a veces Glance/Swift). Muy común: un clúster de <b>Ceph</b> separado.</p>`,a:'La bodega del fraccionamiento.',code:'openstack volume service list\nceph -s'},
+novaapi:{t:'nova-api',g:'Nova',d:`<p>Recibe las peticiones REST (puerto 8774), valida el token, revisa políticas y cuotas, crea el registro de la instancia y pasa el trabajo al conductor.</p>`,a:'La ventanilla que recibe solicitudes y las sella.',code:'openstack quota show\nopenstack server create --debug ...'},
+novasched:{t:'nova-scheduler',g:'Nova',d:`<p>Decide <b>en qué host</b> va cada VM. Pide candidatos a Placement, aplica <b>filtros</b> (zona, afinidad, imagen, CPU…) y <b>pesos</b> (más RAM libre, menos carga) y elige el mejor.</p>`,a:'El que asigna mesas en un restaurante según cuántas personas vienen y dónde hay lugar.',code:'# nova.conf\n[filter_scheduler]\nenabled_filters = ComputeFilter,AvailabilityZoneFilter,\n  ImagePropertiesFilter,ServerGroupAntiAffinityFilter'},
+novacond:{t:'nova-conductor',g:'Nova',d:`<p>Orquesta el proceso de construcción y es el <b>único</b> que toca la base de datos en nombre de los nodos de cómputo (por seguridad: un compute comprometido no puede leer toda la BD).</p>`,a:'El coordinador de obra que lleva la bitácora oficial.',code:'openstack compute service list --service nova-conductor'},
+novacompute:{t:'nova-compute',g:'Nova',d:`<p>El agente en cada nodo de cómputo. Escucha su cola en RabbitMQ, prepara el disco, pide el puerto a Neutron, conecta volúmenes y le pide a <b>libvirt</b> que arranque la VM. Reporta inventario a Placement.</p>`,a:'El capataz de cada terreno: recibe la orden por radio y dirige a los albañiles.',code:'systemctl status nova-compute\ntail -f /var/log/nova/nova-compute.log'},
+neutronsrv:{t:'neutron-server',g:'Neutron',d:`<p>La API de red y su lógica. Guarda redes, puertos y reglas en la BD y las empuja a los agentes (OVS) o a la base de datos de OVN (northbound).</p>`,a:'El ingeniero de redes que dibuja los planos.',code:'openstack port list --server web-1\nopenstack network agent list'},
+cinderapi:{t:'cinder-api',g:'Cinder',d:`<p>API de volúmenes (puerto 8776). Recibe "crea un disco de 20 GB" y lo pasa al cinder-scheduler.</p>`,a:'La ventanilla de la bodega.',code:'openstack volume create --size 20 datos'},
+cindersched:{t:'cinder-scheduler',g:'Cinder',d:`<p>Elige en qué <b>backend</b> de almacenamiento crear el volumen (Ceph, LVM, una cabina NetApp…) según capacidad y tipo de volumen.</p>`,a:'Decide en qué estante de la bodega va cada caja.',code:'openstack volume type list\ncinder get-pools --detail'},
+cindervol:{t:'cinder-volume',g:'Cinder',d:`<p>Habla con el backend real mediante un <b>driver</b>: crea el LV en LVM, la imagen RBD en Ceph o la LUN en una cabina, y exporta el disco (iSCSI, RBD, NVMe-oF).</p>`,a:'El montacargas que mueve las cajas en la bodega.',code:'systemctl status cinder-volume\nlvs   # si usas LVM'},
+ceph:{t:'Ceph',g:'Almacenamiento',d:`<p>Almacenamiento distribuido muy usado con OpenStack. Un mismo clúster sirve <b>imágenes</b> (Glance), <b>volúmenes</b> (Cinder), discos de VMs (Nova) y objetos (RGW). Replica los datos en varios discos (OSDs).</p><p>Gran ventaja: crear una VM desde una imagen es un <b>clon copy-on-write</b> instantáneo, sin copiar gigas.</p>`,a:'Una bodega inteligente repartida en muchos edificios: si uno se cae, las cajas siguen disponibles en otro.',code:'ceph -s\nceph osd tree\nrbd ls volumes'},
+ovsagent:{t:'Agente de red (OVS / OVN)',g:'Neutron',d:`<p>Programa el switch virtual del nodo (<b>Open vSwitch</b>): conecta la tarjeta virtual de cada VM a <code>br-int</code>, aplica VLAN/VXLAN y reglas de seguridad. Con OVN lo hace <code>ovn-controller</code>.</p>`,a:'El electricista que conecta cada casa a la red del fraccionamiento.',code:'ovs-vsctl show\novs-ofctl dump-flows br-int | head'},
+libvirt:{t:'libvirt',g:'Hipervisor',d:`<p>Biblioteca y demonio (<code>libvirtd</code>) que gestiona hipervisores con una API común. Nova le entrega un <b>XML de dominio</b> (CPU, RAM, discos, NICs) y libvirt lanza QEMU con esos parámetros.</p>`,a:'El traductor entre el capataz (nova-compute) y la maquinaria (QEMU/KVM).',code:'virsh list --all\nvirsh dumpxml instance-0000002a | less'},
+vms:{t:'Instancias (VMs)',g:'Cómputo',d:`<p>Las máquinas virtuales de los usuarios. En el host cada una es simplemente un <b>proceso qemu</b>.</p>`,a:'Las casas ya construidas, habitadas por los inquilinos.',code:'ps aux | grep qemu-system'},
+vm:{t:'Instancia (VM)',g:'Cómputo',d:`<p>Una máquina virtual con su propio kernel, discos virtuales y tarjetas de red. Estados típicos: BUILD → ACTIVE, SHUTOFF, ERROR.</p>`,a:'Una casa terminada y lista para habitar.',code:'openstack server show web-1\nopenstack console log show web-1\nssh ubuntu@<ip-flotante>'},
+l3agent:{t:'Agente L3 (routers)',g:'Neutron',d:`<p>Implementa los routers virtuales como <b>network namespaces</b> de Linux (<code>qrouter-…</code>) con iptables para NAT y las IPs flotantes.</p>`,a:'La caseta de la entrada que traduce direcciones internas a la dirección pública.',code:'ip netns exec qrouter-<id> ip a\nip netns exec qrouter-<id> iptables -t nat -S'},
+dhcpagent:{t:'Agente DHCP',g:'Neutron',d:`<p>Un <code>dnsmasq</code> por red dentro de un namespace <code>qdhcp-…</code>. Entrega a cada VM la IP que Neutron ya le asignó a su puerto.</p>`,a:'El que reparte los números de casa a los nuevos vecinos.',code:'ip netns | grep qdhcp\nps aux | grep dnsmasq'},
+metadata:{t:'Servicio de metadata',g:'Nova/Neutron',d:`<p>La VM consulta <code>http://169.254.169.254</code> al arrancar y obtiene su nombre, llave SSH y <i>user-data</i>. <b>cloud-init</b> dentro de la imagen lo usa para configurarse.</p>`,a:'El sobre de bienvenida con las llaves y las instrucciones de la casa.',code:'# dentro de la VM\ncurl http://169.254.169.254/openstack/latest/meta_data.json'},
+internet:{t:'Internet / red física',g:'Red',d:`<p>El mundo exterior. Llega a los nodos por una interfaz física conectada al bridge externo (<code>br-ex</code>).</p>`,a:'La calle pública.'},
+extnet:{t:'Red externa (provider)',g:'Neutron',d:`<p>Una red que mapea a una red física real (VLAN o plana). De su rango salen las <b>IPs flotantes</b> y la IP del gateway de los routers. La crea el administrador.</p>`,a:'La calle con números oficiales que el municipio reconoce.',code:'openstack network create --external \\\n  --provider-network-type flat \\\n  --provider-physical-network physnet1 publica'},
+router:{t:'Router virtual + IP flotante',g:'Neutron',d:`<p>Une redes privadas con la red externa. Hace <b>SNAT</b> para que las VMs salgan a Internet y <b>DNAT</b> 1:1 para las IPs flotantes: 203.0.113.50 ↔ 10.0.0.12.</p>`,a:'El portero que conoce a todos: quien llega a la dirección pública 50 es llevado al departamento 12.',code:'openstack router set r1 --external-gateway publica\nopenstack router add subnet r1 privada-sub\nopenstack floating ip create publica\nopenstack server add floating ip web-1 203.0.113.50'},
+net:{t:'Red privada (self-service)',g:'Neutron',d:`<p>Red que crea el propio usuario, aislada de los demás proyectos. Varios proyectos pueden usar el mismo rango 10.0.0.0/24 sin chocar, porque cada red viaja en su propio túnel (VXLAN/Geneve) con un ID distinto.</p>`,a:'Un pasillo privado del edificio: solo los departamentos de ese pasillo se ven entre sí.',code:'openstack network create privada\nopenstack subnet create --network privada \\\n  --subnet-range 10.0.0.0/24 --dns-nameserver 1.1.1.1 privada-sub'},
+port:{t:'Puerto de VM',g:'Neutron',d:`<p>Cada tarjeta de red de una VM es un <b>puerto</b> de Neutron con MAC, IP fija y grupos de seguridad. En el host aparece como un dispositivo <code>tap</code> conectado a br-int.</p>`,a:'La toma de red en la pared de cada departamento.',code:'openstack port list --server web-1 --long'},
+ovs:{t:'br-int (Open vSwitch / OVN)',g:'Implementación',d:`<p>Switch virtual de integración en cada nodo. Todas las VMs se conectan aquí; las reglas OpenFlow deciden a qué red pertenece cada paquete y si sale por un túnel o por br-ex.</p>`,a:'El conmutador del sótano de cada edificio.',code:'ovs-vsctl show\novn-nbctl show   # con OVN'},
+tunnel:{t:'Túneles VXLAN / Geneve',g:'Implementación',d:`<p>Las redes privadas viajan entre nodos <b>encapsuladas</b> dentro de paquetes UDP. El ID del túnel (VNI) separa los proyectos aunque compartan la misma red física.</p>`,a:'Sobres dentro de sobres: el cartero solo ve el sobre exterior; el de adentro dice a qué pasillo privado va.',code:'tcpdump -ni eth1 udp port 4789   # VXLAN\ntcpdump -ni eth1 udp port 6081   # Geneve'},
+secgroup:{t:'Grupos de seguridad',g:'Neutron',d:`<p>Firewall con estado aplicado a cada <b>puerto</b>, no a la red. Por defecto: se permite toda salida y solo entra el tráfico de miembros del mismo grupo. Hay que abrir SSH (22) o HTTP (80) explícitamente.</p>`,a:'Un guardia en la puerta de cada departamento con una lista de quién puede pasar.',code:'openstack security group rule create default \\\n  --protocol tcp --dst-port 22 --remote-ip 0.0.0.0/0\nopenstack security group rule list default'},
+eph:{t:'Disco efímero (root)',g:'Almacenamiento',d:`<p>El disco raíz que crea Nova a partir de la imagen. Vive mientras viva la instancia: <b>si borras la VM, se borra</b>. Su tamaño lo fija el flavor.</p>`,a:'Un pizarrón: útil, pero se borra al terminar la clase.',code:'openstack flavor show m1.small\nls /var/lib/nova/instances/<uuid>/'},
+localdisk:{t:'Disco local qcow2',g:'Almacenamiento',d:`<p>Sin Ceph, Nova descarga la imagen al compute (una vez, en <code>_base</code>) y crea un <b>qcow2</b> por VM que solo guarda las diferencias respecto a esa base.</p>`,a:'Una hoja de calco sobre un dibujo original: solo dibujas lo que cambia.',code:'qemu-img info /var/lib/nova/instances/<uuid>/disk'},
+swiftring:{t:'Anillo de Swift',g:'Almacenamiento',d:`<p>Un hash del nombre del objeto decide en qué discos se guarda. Normalmente <b>3 réplicas</b> en zonas distintas; los replicadores reparan copias perdidas.</p>`,a:'Tres fotocopias de cada documento en tres sucursales distintas.',code:'swift-ring-builder object.builder'},
+cow:{t:'Clon copy-on-write',g:'Almacenamiento',d:`<p>Con Ceph, la imagen de Glance y el disco de la VM están en el mismo clúster: Nova crea un <b>clon RBD</b> en milisegundos. Solo se escriben los bloques que la VM modifica.</p>`,a:'Prestar el libro original y que cada quien escriba sus notas en hojas aparte.',code:'rbd info vms/<uuid>_disk   # parent: images/<id>@snap'},
+lvm:{t:'LVM + iSCSI',g:'Almacenamiento',d:`<p>Backend sencillo para laboratorio: cinder-volume crea un volumen lógico (LV) y lo exporta por iSCSI; el compute lo conecta con os-brick y libvirt lo pasa a la VM.</p>`,a:'Un disco en red que viaja por cable hasta la casa.',code:'lvs cinder-volumes\niscsiadm -m session'},
+snapshot:{t:'Snapshot de instancia',g:'Almacenamiento',d:`<p>Copia el disco de una VM y lo sube a <b>Glance como imagen nueva</b>. Sirve como respaldo o para clonar una VM ya configurada.</p>`,a:'Sacar un molde de una casa terminada para construir otras iguales.',code:'openstack server image create --name web-golden web-1'},
+objhttp:{t:'Acceso a objetos por HTTP',g:'Almacenamiento',d:`<p>Swift no se monta como disco: las aplicaciones hacen <code>PUT</code> y <code>GET</code> a URLs del tipo <code>/v1/AUTH_proyecto/contenedor/objeto</code>. Ideal para respaldos, fotos, logs. Puede ofrecer API compatible con S3.</p>`,a:'Casilleros con llave numerada: no entras a la bodega, pides tu casillero por número.',code:'curl -X PUT -H "X-Auth-Token: $T" -T gato.jpg \\\n  $SWIFT_URL/fotos/gato.jpg'},
+qemu:{t:'QEMU (un proceso por VM)',g:'Hipervisor',d:`<p>Emula el hardware de la VM: placa, discos, tarjetas de red, consola. Cada VM es un proceso <code>qemu-system-x86_64</code> en el host; sus vCPU son <b>hilos</b> de ese proceso.</p>`,a:'La maqueta de una computadora hecha de software.',code:'ps -eo pid,cmd | grep qemu | head -3\ntop -H -p <pid-qemu>   # ver hilos vCPU'},
+kvm:{t:'KVM (módulo del kernel)',g:'Hipervisor',d:`<p>Convierte Linux en hipervisor. QEMU abre <code>/dev/kvm</code> y le pide ejecutar el código de la VM <b>directamente en la CPU real</b>, en un modo especial (VMX non-root). Solo vuelve a QEMU cuando la VM toca hardware emulado (VM exit).</p>`,a:'Una pista de carreras privada dentro de la autopista: el coche de la VM corre a toda velocidad en la CPU real.',code:'lsmod | grep kvm\nls -l /dev/kvm'},
+cpu:{t:'CPU con VT-x / AMD-V',g:'Hardware',d:`<p>Extensiones de virtualización por hardware. <b>EPT/NPT</b> traduce la memoria de la VM a memoria física sin intervención del software, por eso KVM es casi tan rápido como el metal.</p>`,a:'Un motor que trae de fábrica un modo para cargar pasajeros aislados.',code:'grep -cE "vmx|svm" /proc/cpuinfo\nlscpu | grep Virtualization'},
+novacomputeb:{t:'nova-compute',g:'Nova',d:`<p>Ver nova-compute.</p>`},
+guestos:{t:'Kernel invitado',g:'Dentro de la VM',d:`<p>La VM arranca <b>su propio kernel</b> (Linux, Windows, BSD…). Por eso puedes tener Windows encima de un host Linux, algo imposible con contenedores.</p>`,a:'Cada casa tiene su propia instalación eléctrica completa.',code:'# dentro de la VM\nuname -r'},
+virtio:{t:'Drivers virtio',g:'Dentro de la VM',d:`<p>Dispositivos <b>paravirtualizados</b>: la VM sabe que está virtualizada y usa colas compartidas con el host en lugar de emular hardware viejo. Discos <code>/dev/vda</code>, tarjetas <code>virtio-net</code>.</p>`,a:'En vez de fingir un teléfono antiguo, usan un intercomunicador directo.',code:'# dentro de la VM\nlspci | grep -i virtio\nlsblk'},
+cloudinit:{t:'cloud-init',g:'Dentro de la VM',d:`<p>Programa dentro de la imagen que en el primer arranque lee la metadata: pone el hostname, instala tu llave SSH, crea usuarios y ejecuta el <i>user-data</i>.</p>`,a:'El instructivo que la casa lee sola al estrenarse.',code:'openstack server create ... --user-data init.yaml\n# dentro: cloud-init status --long'},
+qcow:{t:'Disco virtual (qcow2 / RBD)',g:'Dentro de la VM',d:`<p>Lo que la VM ve como <code>/dev/vda</code> es en el host un archivo qcow2, un LV o una imagen RBD de Ceph.</p>`,a:'El disco de la casa en realidad es un archivo en la bodega.',code:'virsh domblklist instance-0000002a'},
+tap:{t:'tap → br-int',g:'Red de la VM',d:`<p>QEMU conecta la NIC virtio a un dispositivo <code>tap</code> del host, que se enchufa al switch <code>br-int</code> de OVS. De ahí, Neutron decide el resto.</p>`,a:'El cable que va de la casa al conmutador del sótano.',code:'virsh domiflist instance-0000002a\novs-vsctl list-ports br-int | grep tap'},
+vcpu:{t:'vCPU y sobreasignación',g:'Recursos',d:`<p>Cada vCPU es un hilo del host. Por eso se puede <b>sobreasignar</b> CPU (ej. 4 vCPU por núcleo físico con <code>cpu_allocation_ratio</code>). La RAM se sobreasigna mucho menos.</p>`,a:'Vender más boletos de gimnasio que aparatos: funciona porque no todos van a la misma hora.',code:'# nova.conf\n[DEFAULT]\ncpu_allocation_ratio = 4.0\nram_allocation_ratio = 1.0'},
+cmpvm:{t:'VM (OpenStack)',g:'Comparación',d:`<p>Aislamiento por <b>hardware</b>: cada VM tiene kernel propio. Arranca en decenas de segundos y pesa GBs. Ideal para multi-inquilino fuerte y sistemas operativos distintos.</p>`,a:'Casas separadas, cada una con sus cimientos.'},
+cmpct:{t:'Contenedor (Kubernetes)',g:'Comparación',d:`<p>Aislamiento por el <b>kernel compartido</b> (namespaces + cgroups). Arranca en milisegundos y pesa MBs. Muy común: Kubernetes corriendo <b>encima</b> de VMs de OpenStack.</p>`,a:'Departamentos en un mismo edificio: comparten cimientos y tuberías.'}
+};
+INFO.novacompute7=INFO.novacompute;
+
+/* ---------- helpers SVG ---------- */
+let G={};
+function esc(s){return s}
+function B(id,x,y,w,h,t,s,c){
+  G[id]={x,y,w,h};
+  const cy=y+h/2, two=!!s;
+  return `<g class="bx ${c}" data-id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10"/>`+
+   `<text class="t" x="${x+w/2}" y="${two?cy-8:cy}" text-anchor="middle" dominant-baseline="central">${t}</text>`+
+   (two?`<text class="s" x="${x+w/2}" y="${cy+11}" text-anchor="middle" dominant-baseline="central">${s}</text>`:'')+`</g>`;
+}
+function C(id,x,y,w,h,label,c){
+  G[id]={x,y,w,h};
+  return `<g class="ct ${c}" data-id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16"/><text x="${x+14}" y="${y+20}">${label}</text></g>`;
+}
+function L(x1,y1,x2,y2){return `<path class="ln" d="M${x1} ${y1} L${x2} ${y2}" marker-end="url(#ar)"/>`}
+function svg(h,body){return `<svg viewBox="0 0 1000 ${h}" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="#9aa5b8" stroke-width="1.6"/></marker></defs><g id="lines"></g>${body}<g id="fx"></g></svg>`}
+function ctr(id){const g=G[id];return [g.x+g.w/2,g.y+g.h/2]}
+
+/* ---------- niveles ---------- */
+const LV=[
+{n:'Panorama',h:'1 · Panorama: la nube privada en capas',p:'OpenStack es un conjunto de servicios que convierten servidores normales en una nube tipo AWS, pero tuya.',
+ draw(){return svg(580,
+  B('horizon',150,20,200,60,'Horizon','panel web','user')+B('cli',400,20,200,60,'CLI openstack','terminal','user')+B('sdk',650,20,200,60,'API / SDK','Terraform, Ansible','user')+
+  L(250,82,420,118)+L(500,82,500,118)+L(750,82,580,118)+
+  B('keystone',300,120,400,56,'Keystone','identidad · tokens · catálogo','ident')+
+  L(500,178,500,198)+
+  C('svcs',20,200,960,200,'Servicios (cada uno con su propia API REST)','ctr')+
+  B('nova',40,235,210,64,'Nova','máquinas virtuales','comp')+B('neutron',285,235,210,64,'Neutron','redes','net')+B('glance',530,235,210,64,'Glance','imágenes','sto')+B('cinder',775,235,185,64,'Cinder','volúmenes','sto')+
+  B('swift',40,315,210,64,'Swift','objetos','sto')+B('placement',285,315,210,64,'Placement','inventario','comp')+B('heat',530,315,210,64,'Heat','plantillas (IaC)','other')+B('octavia',775,315,185,64,'Octavia, Magnum…','extras','other')+
+  B('mariadb',60,420,260,56,'MariaDB','estado de cada servicio','infra')+B('rabbitmq',370,420,260,56,'RabbitMQ','mensajes internos (RPC)','infra')+B('memcached',680,420,260,56,'Memcached','caché de tokens','infra')+
+  B('hw',20,500,960,56,'Servidores físicos con Linux','CPU · RAM · discos · red','hw'))},
+ steps:[
+  {hl:[],t:'OpenStack es el <b>sistema operativo del centro de datos</b>: pides por API una VM, una red o un disco y aparece en segundos. Haz clic en cualquier caja para ver su ficha.'},
+  {hl:['horizon','cli','sdk'],t:'Todo entra por <b>APIs REST</b>. El panel web, la terminal y Terraform hacen exactamente las mismas llamadas HTTP.'},
+  {hl:['keystone'],t:'Primero <b>Keystone</b>: verifica quién eres, te da un token y el catálogo con la dirección de cada servicio.'},
+  {hl:['nova','neutron','glance','cinder'],t:'Los cuatro pilares de una VM: <b>Nova</b> (cómputo), <b>Neutron</b> (red), <b>Glance</b> (imagen) y <b>Cinder</b> (disco persistente).'},
+  {hl:['swift','placement','heat','octavia'],t:'Servicios de apoyo: objetos (Swift), inventario de recursos (Placement), infraestructura como código (Heat) y extras como balanceadores o Kubernetes (Magnum).'},
+  {hl:['mariadb','rabbitmq','memcached'],t:'Infraestructura compartida: cada servicio guarda su estado en <b>MariaDB</b> y sus piezas internas se hablan por <b>RabbitMQ</b>.'},
+  {hl:['hw'],t:'Abajo, hardware común. Diferencia clave con Kubernetes: <b>OpenStack reparte máquinas virtuales (IaaS)</b>; Kubernetes reparte contenedores, y muchas veces corre <i>encima</i> de VMs de OpenStack.'}
+ ]},
+{n:'Arquitectura',h:'2 · Arquitectura: quién corre en cada servidor',p:'Una instalación típica separa nodos controladores, de cómputo, de red y de almacenamiento.',
+ draw(){const L1=['keystone2:Keystone API','novaapi2:nova-api','novasched2:nova-scheduler','novacond2:nova-conductor','placement2:placement-api','glance2:glance-api','horizon2:Horizon'];
+  const L2=['neutronsrv2:neutron-server','cinderapi2:cinder-api','cindersched2:cinder-scheduler','heat2:heat-api','mariadb2:MariaDB (Galera)','rabbitmq2:RabbitMQ','memcached2:Memcached'];
+  const cls={keystone2:'ident',novaapi2:'comp',novasched2:'comp',novacond2:'comp',placement2:'comp',glance2:'sto',horizon2:'user',neutronsrv2:'net',cinderapi2:'sto',cindersched2:'sto',heat2:'other',mariadb2:'infra',rabbitmq2:'infra',memcached2:'infra'};
+  let b=C('controller',20,20,450,540,'Nodo controlador (×3 en producción)','ctr');
+  L1.forEach((s,i)=>{const[id,t]=s.split(':');b+=B(id,40,50+i*70,200,54,t,'',cls[id])});
+  L2.forEach((s,i)=>{const[id,t]=s.split(':');b+=B(id,255,50+i*70,200,54,t,'',cls[id])});
+  [['1',500],['2',750]].forEach(([n,x])=>{b+=C('computenode'+n,x,20,230,310,'compute-'+n,'ccp')+B('novacompute'+n,x+15,50,200,52,'nova-compute','','comp')+B('ovsagent'+n,x+15,112,200,52,'agente OVS/OVN','','net')+B('libvirt'+n,x+15,174,200,52,'libvirt + KVM','','comp')+B('vms'+n,x+15,236,200,76,'VM  VM  VM','instancias','os')});
+  b+=C('netnode',500,350,230,210,'Nodo de red','cnt2')+B('l3agent2',515,380,200,48,'agente L3 (routers)','','net')+B('dhcpagent2',515,438,200,48,'agente DHCP','','net')+B('metadata2',515,496,200,48,'metadata','','net');
+  b+=C('stonode',750,350,230,210,'Nodo de almacenamiento','cst')+B('cindervol2',765,380,200,60,'cinder-volume','driver del backend','sto')+B('ceph2',765,456,200,84,'Ceph / LVM','discos reales','sto');
+  return svg(580,b)},
+ steps:[
+  {hl:[],t:'Las piezas se reparten en <b>roles de nodo</b>. En un laboratorio todo puede ir en una sola máquina (DevStack o Kolla-Ansible all-in-one).'},
+  {hl:['keystone2','novaapi2','novasched2','novacond2','placement2','glance2','horizon2','neutronsrv2','cinderapi2','cindersched2','heat2','mariadb2','rabbitmq2','memcached2'],t:'El <b>controlador</b> es el cerebro: APIs, schedulers, base de datos y cola de mensajes. Aquí no corren VMs.'},
+  {hl:['novacompute1','ovsagent1','libvirt1','vms1','novacompute2','ovsagent2','libvirt2','vms2'],t:'Los <b>nodos de cómputo</b> son el músculo: puede haber cientos. Cada uno corre nova-compute, el agente de red y el hipervisor.'},
+  {hl:['rabbitmq2','novacompute2'],flow:['rabbitmq2','novacompute2'],t:'Las órdenes internas viajan por <b>RabbitMQ</b>: cada nova-compute escucha su propia cola (compute.compute-2).'},
+  {hl:['l3agent2','dhcpagent2','metadata2'],t:'El <b>nodo de red</b> aloja routers virtuales, DHCP y metadata. Con OVN o DVR esto se reparte entre los nodos de cómputo.'},
+  {hl:['cindervol2','ceph2'],t:'El <b>almacenamiento</b>: cinder-volume habla con el backend real. En producción suele ser un clúster de Ceph separado.'}
+ ]},
+{n:'Simulación',h:'3 · Simulación: el scheduler y los nodos de cómputo',p:'Lanza instancias, tumba un nodo y observa qué hace (y qué NO hace) OpenStack.',sim:true,
+ steps:[
+  {hl:[],t:'Elige un <b>flavor</b> y presiona <b>Lanzar instancia</b>. El scheduler filtra los hosts sin espacio y elige el que tenga más RAM libre.'},
+  {hl:[],t:'Lanza varias: verás que se reparten. Haz clic en una VM para seleccionarla y asígnale una <b>IP flotante</b> o haz una <b>migración en vivo</b>.'},
+  {hl:[],t:'Ahora presiona <b>Fallar compute-2</b>. Sus VMs quedan en ERROR y <b>no se recrean solas</b>: a diferencia de Kubernetes, en OpenStack un admin ejecuta <b>evacuate</b> (o se automatiza con Masakari).'},
+  {hl:[],t:'Presiona <b>Evacuar</b> para reconstruir esas VMs en otros nodos. Si no hay espacio, el scheduler responde <i>No valid host was found</i>.'}
+ ]},
+{n:'Viaje de server create',h:'4 · El viaje de "openstack server create"',p:'Qué pasa, paso a paso, desde que das Enter hasta que la VM está ACTIVE.',
+ draw(){return svg(530,
+  B('cli4',20,240,160,64,'CLI','openstack','user')+
+  B('keystone4',230,40,180,64,'Keystone','token','ident')+B('novaapi4',230,240,180,64,'nova-api','REST :8774','comp')+B('mariadb4',230,430,180,64,'MariaDB','BD nova','infra')+
+  B('novasched4',450,40,180,64,'nova-scheduler','filtros + pesos','comp')+B('rabbitmq4',450,240,180,64,'RabbitMQ','RPC','infra')+B('novacond4',450,430,180,64,'nova-conductor','orquesta','comp')+
+  B('placement4',680,40,140,64,'Placement','inventario','comp')+B('novacompute4',680,240,140,64,'nova-compute','compute-2','comp')+B('libvirt4',680,430,140,64,'libvirt','QEMU/KVM','comp')+
+  B('glance4',850,40,130,58,'Glance','imagen','sto')+B('neutron4',850,150,130,58,'Neutron','puerto','net')+B('cinder4',850,260,130,58,'Cinder','volumen','sto')+B('vm4',850,430,130,64,'VM','ACTIVE','os'))},
+ steps:[
+  {hl:['cli4','keystone4'],flow:['cli4','keystone4'],t:'<b>1.</b> El cliente manda usuario, contraseña y proyecto a Keystone: <code>POST /v3/auth/tokens</code>.'},
+  {hl:['keystone4','cli4'],flow:['keystone4','cli4'],t:'<b>2.</b> Keystone responde con un <b>token</b> y el <b>catálogo</b>: ahí el cliente descubre la URL de Nova.'},
+  {hl:['cli4','novaapi4'],flow:['cli4','novaapi4'],t:'<b>3.</b> <code>POST /v2.1/servers</code> con flavor, imagen, red y el header <code>X-Auth-Token</code>.'},
+  {hl:['novaapi4','keystone4'],flow:['novaapi4','keystone4'],t:'<b>4.</b> nova-api valida el token con Keystone, revisa políticas y <b>cuotas</b> del proyecto.'},
+  {hl:['novaapi4','mariadb4'],flow:['novaapi4','mariadb4'],t:'<b>5.</b> Crea el registro de la instancia: estado <b>BUILD</b>, tarea <i>scheduling</i>. Al cliente ya le responde 202 con el ID.'},
+  {hl:['novaapi4','rabbitmq4','novacond4'],flow:['novaapi4','rabbitmq4','novacond4'],t:'<b>6.</b> Deja un mensaje en RabbitMQ para <b>nova-conductor</b>: "construye esta instancia".'},
+  {hl:['novacond4','rabbitmq4','novasched4'],flow:['novacond4','rabbitmq4','novasched4'],t:'<b>7.</b> El conductor pregunta al scheduler: "¿dónde la pongo?" (RPC <i>select_destinations</i>).'},
+  {hl:['novasched4','placement4'],flow:['novasched4','placement4'],t:'<b>8.</b> El scheduler pide a <b>Placement</b> candidatos con 1 vCPU y 2 GB libres, aplica filtros y pesos, elige <b>compute-2</b> y reserva los recursos.'},
+  {hl:['novasched4','rabbitmq4','novacond4'],flow:['novasched4','rabbitmq4','novacond4'],t:'<b>9.</b> Respuesta al conductor: host elegido = compute-2.'},
+  {hl:['novacond4','rabbitmq4','novacompute4'],flow:['novacond4','rabbitmq4','novacompute4'],t:'<b>10.</b> El conductor publica <i>build_and_run_instance</i> en la cola <code>compute.compute-2</code>; su nova-compute lo recoge.'},
+  {hl:['novacompute4','glance4'],flow:['novacompute4','glance4'],t:'<b>11.</b> nova-compute obtiene la <b>imagen</b> de Glance (o la clona en Ceph) y prepara el disco raíz.'},
+  {hl:['novacompute4','neutron4'],flow:['novacompute4','neutron4'],t:'<b>12.</b> Pide a Neutron un <b>puerto</b>: MAC, IP fija (10.0.0.12) y grupos de seguridad.'},
+  {hl:['novacompute4','cinder4'],flow:['novacompute4','cinder4'],t:'<b>13.</b> Si hay volúmenes, Cinder los exporta y os-brick los conecta al host (iSCSI o RBD).'},
+  {hl:['novacompute4','libvirt4','vm4'],flow:['novacompute4','libvirt4','vm4'],t:'<b>14.</b> Genera el <b>XML de dominio</b> y libvirt arranca un proceso <code>qemu-system-x86_64</code> con KVM.'},
+  {hl:['neutron4','novacompute4','vm4'],flow:['neutron4','novacompute4'],t:'<b>15.</b> Neutron avisa <i>network-vif-plugged</i>: la red está lista. Nova marca la instancia como <b>ACTIVE</b>. Dentro, cloud-init configura la VM.'}
+ ]},
+{n:'Redes (Neutron)',h:'5 · Redes con Neutron',p:'Redes privadas por proyecto, routers virtuales, IPs flotantes y túneles.',
+ draw(){return svg(570,
+  B('internet',400,10,200,50,'Internet','','infra')+L(500,62,500,88)+
+  B('extnet',280,90,440,50,'Red externa (provider)','203.0.113.0/24','net')+L(500,142,500,168)+
+  B('router',360,170,280,60,'Router virtual r1','SNAT + IPs flotantes','net')+L(440,232,300,278)+L(560,232,700,278)+
+  B('net1',120,280,320,54,'Red privada A','10.0.0.0/24 · proyecto azul','net')+B('net2',560,280,320,54,'Red privada B','10.0.0.0/24 · proyecto rojo','other')+
+  L(230,336,195,368)+L(330,336,365,368)+L(670,336,635,368)+L(770,336,805,368)+
+  B('port1',110,370,170,58,'web-1','10.0.0.12 ⇄ .50','os')+B('port2',290,370,170,58,'db-1','10.0.0.13','os')+B('port3',550,370,170,58,'app-1','10.0.0.12','os')+B('port4',730,370,170,58,'app-2','10.0.0.14','os')+
+  B('ovs',20,470,300,64,'br-int (OVS / OVN)','switch virtual por nodo','infra')+B('tunnel',350,470,300,64,'Túneles VXLAN / Geneve','aíslan proyectos','infra')+B('secgroup',680,470,300,64,'Grupos de seguridad','firewall por puerto','infra'))},
+ steps:[
+  {hl:[],t:'Neutron da a cada proyecto <b>su propia red</b>, como si tuviera sus propios switches y routers.'},
+  {hl:['net1','net2'],t:'Dos proyectos usan <b>el mismo rango</b> 10.0.0.0/24 y no chocan: cada red va en un túnel distinto. La IP 10.0.0.12 existe dos veces sin problema.'},
+  {hl:['net1','port1','port2'],t:'Cada VM se conecta con un <b>puerto</b>. El DHCP de Neutron le entrega la IP que ya tenía reservada.'},
+  {hl:['router','extnet','net1'],t:'El <b>router virtual</b> une la red privada con la externa y hace SNAT para que las VMs salgan a Internet.'},
+  {hl:['internet','extnet','router','net1','port1'],flow:['internet','extnet','router','port1'],t:'<b>IP flotante</b>: alguien en Internet llama a 203.0.113.50; el router traduce (DNAT) a 10.0.0.12 y el paquete llega a web-1.'},
+  {hl:['secgroup','port1'],t:'Antes de entrar, el <b>grupo de seguridad</b> del puerto decide: ¿está abierto el puerto 22 o 80? Si no, el paquete se descarta.'},
+  {hl:['ovs','tunnel'],t:'Por debajo: cada nodo tiene un switch <b>br-int</b>; entre nodos el tráfico viaja encapsulado en <b>VXLAN/Geneve</b> con un ID por red.'}
+ ]},
+{n:'Almacenamiento',h:'6 · Almacenamiento: efímero, imágenes, bloque y objetos',p:'Cuatro tipos de almacenamiento con propósitos distintos.',
+ draw(){return svg(560,
+  B('vm6',380,10,240,60,'Instancia (VM)','web-1','os')+
+  L(440,72,140,138)+L(560,72,620,138)+L(600,72,860,138)+
+  B('eph',30,140,220,70,'Disco efímero','muere con la VM','comp')+B('glance6',270,140,220,70,'Glance','imágenes (moldes)','sto')+B('cinder6',510,140,220,70,'Cinder','volúmenes persistentes','sto')+B('swift6',750,140,220,70,'Swift','objetos por HTTP','sto')+
+  L(270,175,252,175)+
+  B('localdisk',30,260,220,64,'Disco local qcow2','del compute','infra')+B('ceph6',270,260,460,64,'Ceph RBD','un clúster para imágenes, volúmenes y VMs','sto')+B('swiftring',750,260,220,64,'Anillo de Swift','3 réplicas','infra')+
+  B('lvm',30,370,220,64,'LVM + iSCSI','opción de laboratorio','infra')+B('cow',270,370,460,64,'Clon copy-on-write','VM lista en segundos','sto')+
+  B('snapshot',30,470,460,64,'Snapshot de instancia','disco de la VM → nueva imagen en Glance','sto')+B('objhttp',510,470,460,64,'PUT / GET por HTTP','como Amazon S3','sto'))},
+ steps:[
+  {hl:[],t:'Una VM puede usar cuatro tipos de almacenamiento. Pregunta clave para los alumnos: <b>¿qué pasa con mis datos si borro la VM?</b>'},
+  {hl:['eph','localdisk'],t:'<b>Efímero</b>: el disco raíz que crea Nova. Vive en el compute (qcow2) o en Ceph. <b>Se borra con la VM.</b>'},
+  {hl:['glance6','eph'],flow:['glance6','eph'],t:'<b>Glance</b> guarda las imágenes. Al crear una VM, la imagen se copia (o se clona) para formar el disco raíz.'},
+  {hl:['cinder6','vm6','lvm'],flow:['cinder6','vm6'],t:'<b>Cinder</b>: volúmenes persistentes. Se conectan a la VM como <code>/dev/vdb</code> y <b>sobreviven</b> si la VM se borra; puedes pasarlos a otra.'},
+  {hl:['ceph6','cow'],t:'Con <b>Ceph</b> como backend común, crear una VM es un <b>clon copy-on-write</b>: no se copian gigas, solo se escriben los cambios.'},
+  {hl:['swift6','swiftring','objhttp'],t:'<b>Swift</b> no es un disco: guarda archivos por HTTP con 3 réplicas. Para respaldos, fotos o logs.'},
+  {hl:['snapshot','glance6'],flow:['vm6','glance6'],t:'Un <b>snapshot</b> de instancia sube su disco a Glance como imagen nueva: así se hace una "imagen dorada" para clonar.'}
+ ]},
+{n:'Hipervisor y kernel',h:'7 · Bajo nivel: nova-compute → libvirt → QEMU → KVM → CPU',p:'Qué es realmente una VM dentro de un nodo de cómputo.',
+ draw(){return svg(560,
+  B('novacompute7',40,20,340,56,'nova-compute','Python · recibe la orden','comp')+L(210,78,210,98)+
+  B('libvirt7',40,100,340,56,'libvirtd','XML del dominio','comp')+L(210,158,210,178)+
+  B('qemu',40,180,340,56,'qemu-system-x86_64','un proceso por VM','os')+L(210,238,210,258)+
+  B('kvm',40,260,340,56,'kvm.ko','kernel Linux del host','infra')+L(210,318,210,338)+
+  B('cpu',40,340,340,56,'CPU con VT-x / AMD-V','EPT: memoria por hardware','hw')+
+  C('inside',420,20,560,190,'Dentro de la VM','ccp')+
+  B('guestos',440,55,250,60,'Kernel invitado','su propio sistema','os')+B('virtio',710,55,250,60,'Drivers virtio','disco y red rápidos','os')+
+  B('cloudinit',440,130,250,60,'cloud-init','lee la metadata','os')+B('qcow',710,130,250,60,'/dev/vda','qcow2 o RBD','sto')+
+  B('tap',420,240,270,64,'tap → br-int','la NIC llega a OVS','net')+B('vcpu',710,240,270,64,'vCPU = hilos','se pueden sobreasignar','comp')+
+  B('cmpvm',40,440,450,90,'VM (OpenStack)','kernel propio · aislamiento por hardware','os')+B('cmpct',510,440,470,90,'Contenedor (Kubernetes)','kernel compartido · namespaces + cgroups','other'))},
+ steps:[
+  {hl:[],t:'Bajemos al metal: ¿qué es una VM <b>dentro</b> de un nodo de cómputo?'},
+  {hl:['novacompute7','libvirt7'],flow:['novacompute7','libvirt7'],t:'nova-compute no virtualiza: genera un <b>XML</b> y se lo pasa a libvirt (<code>virsh dumpxml</code> para verlo).'},
+  {hl:['libvirt7','qemu'],flow:['libvirt7','qemu'],t:'libvirt lanza <b>QEMU</b>: un proceso normal de Linux que emula la placa, los discos y la red de la VM.'},
+  {hl:['qemu','kvm','cpu'],flow:['qemu','kvm','cpu'],t:'QEMU usa <b>/dev/kvm</b>: el código de la VM corre directamente en la CPU real gracias a VT-x/AMD-V. Por eso es casi tan rápido como el metal.'},
+  {hl:['guestos','virtio','cloudinit','qcow'],t:'Dentro: un <b>kernel propio</b>, drivers <b>virtio</b>, un disco que en el host es un archivo o imagen RBD, y cloud-init que se configura solo.'},
+  {hl:['tap','vcpu'],t:'Hacia afuera: la NIC es un <b>tap</b> conectado a br-int, y cada vCPU es un <b>hilo</b> del proceso qemu.'},
+  {hl:['cmpvm','cmpct'],t:'Comparación final: una <b>VM</b> trae su propio kernel (aislamiento fuerte, más pesada); un <b>contenedor</b> comparte el kernel del host (ligero, rápido). Se complementan: Kubernetes sobre VMs de OpenStack.'}
+ ]}
+];
+
+/* ---------- simulación ---------- */
+const FL={'m1.tiny':[1,1],'m1.small':[1,2],'m1.medium':[2,4],'m1.large':[4,8]};
+const S={nodes:[{n:'compute-1',ram:16,cpu:8,up:true},{n:'compute-2',ram:16,cpu:8,up:true},{n:'compute-3',ram:16,cpu:8,up:true}],vms:[],seq:1,sel:null,fip:50,quota:10};
+const RATIO=2;
+function used(n){return S.vms.filter(v=>v.host===n&&v.status!=='error').reduce((a,v)=>[a[0]+FL[v.f][0],a[1]+FL[v.f][1]],[0,0])}
+function usedAll(n){return S.vms.filter(v=>v.host===n).reduce((a,v)=>[a[0]+FL[v.f][0],a[1]+FL[v.f][1]],[0,0])}
+function log(m,c){const L=document.getElementById('log');if(!L)return;L.innerHTML+=`<div class="${c||''}">${m}</div>`;L.scrollTop=1e9}
+function schedule(f,exclude){
+  const [c,r]=FL[f];let cands=[];
+  log(`scheduler: pedir a Placement ${c} vCPU, ${r} GB RAM`,'in');
+  S.nodes.forEach(nd=>{
+    const u=usedAll(nd.n),freeR=nd.ram-u[1],freeC=nd.cpu*RATIO-u[0];
+    if(exclude&&exclude===nd.n){log(`  ✗ ${nd.n}: es el host actual`,'wa');return}
+    if(!nd.up){log(`  ✗ ${nd.n}: ComputeFilter (servicio caído)`,'er');return}
+    if(freeR<r){log(`  ✗ ${nd.n}: RAM libre ${freeR} GB < ${r}`,'er');return}
+    if(freeC<c){log(`  ✗ ${nd.n}: vCPU libres ${freeC} < ${c}`,'er');return}
+    log(`  ✓ ${nd.n}: pasa filtros (RAM libre ${freeR} GB)`,'ok');cands.push([nd.n,freeR]);
+  });
+  if(!cands.length){log('NoValidHost: No valid host was found','er');return null}
+  cands.sort((a,b)=>b[1]-a[1]);log(`  pesos (RAMWeigher) → elegido <b>${cands[0][0]}</b>`,'in');return cands[0][0];
+}
+function launch(){
+  const f=document.getElementById('flv').value;
+  if(S.vms.length>=S.quota){log(`Cuota excedida: máximo ${S.quota} instancias por proyecto`,'er');return}
+  const name='vm-'+(S.seq++);log(`$ openstack server create --flavor ${f} ${name}`);
+  const h=schedule(f);if(!h){S.vms.push({id:name,f,host:null,status:'error'});drawSim();return}
+  const v={id:name,f,host:h,status:'build',ip:'10.0.0.'+(10+S.seq)};S.vms.push(v);drawSim();
+  log(`  ${h}: nova-compute → libvirt → qemu (BUILD)`);
+  setTimeout(()=>{if(v.status==='build'){v.status='active';log(`  ${name} ACTIVE en ${h} · IP ${v.ip}`,'ok');drawSim()}},1300);
+}
+function toggleNode(){
+  const nd=S.nodes[1];nd.up=!nd.up;
+  if(!nd.up){log('⚠ compute-2 dejó de reportar (nova-compute down)','er');S.vms.forEach(v=>{if(v.host==='compute-2'){v.status='error';log(`  ${v.id}: host caído → sigue en compute-2, sin servicio`,'er')}});log('OpenStack NO recrea las VMs automáticamente. Usa Evacuar.','wa')}
+  else{log('compute-2 vuelve a estar en línea','ok');S.vms.forEach(v=>{if(v.host==='compute-2'&&v.status==='error'){v.status='active'}})}
+  drawSim();
+}
+function evacuate(){
+  const vs=S.vms.filter(v=>v.status==='error'&&v.host&&!S.nodes.find(n=>n.n===v.host).up);
+  if(!vs.length){log('No hay instancias en hosts caídos','wa');return}
+  vs.forEach(v=>{log(`$ openstack server evacuate ${v.id}`);const old=v.host;v.host=null;const h=schedule(v.f,old);if(h){v.host=h;v.status='build';setTimeout(()=>{v.status='active';log(`  ${v.id} reconstruida en ${h} (mismo disco si es Ceph)`,'ok');drawSim()},1200)}else{v.host=old}});
+  drawSim();
+}
+function migrate(){
+  const v=S.vms.find(x=>x.id===S.sel);if(!v||v.status!=='active'){log('Selecciona una VM ACTIVE (clic sobre ella)','wa');return}
+  log(`$ openstack server migrate --live-migration ${v.id}`);const h=schedule(v.f,v.host);if(!h)return;
+  log(`  copiando memoria de ${v.host} a ${h} en caliente… la VM sigue respondiendo`,'in');const old=v.host;v.status='build';drawSim();
+  setTimeout(()=>{v.host=h;v.status='active';log(`  ${v.id}: ${old} → ${h} sin apagarse`,'ok');drawSim()},1300);
+}
+function fip(){
+  const v=S.vms.find(x=>x.id===S.sel);if(!v||v.status!=='active'){log('Selecciona una VM ACTIVE (clic sobre ella)','wa');return}
+  if(v.fip){log(`${v.id} ya tiene ${v.fip}`,'wa');return}
+  v.fip='203.0.113.'+(S.fip++);log(`$ openstack server add floating ip ${v.id} ${v.fip}`);log(`  router: DNAT ${v.fip} → ${v.ip}`,'ok');drawSim();
+}
+function del(){
+  const i=S.vms.findIndex(x=>x.id===S.sel);if(i<0){log('Selecciona una VM (clic sobre ella)','wa');return}
+  const v=S.vms[i];log(`$ openstack server delete ${v.id}`);log(`  disco efímero borrado; recursos liberados en Placement`,'ok');S.vms.splice(i,1);S.sel=null;drawSim();
+}
+function simUI(){
+  return `<div class="simbar"><select id="flv">${Object.keys(FL).map(k=>`<option ${k==='m1.medium'?'selected':''}>${k}</option>`).join('')}</select>
+  <button class="btn primary" id="sL">+ Lanzar instancia</button><button class="btn" id="sF">IP flotante</button><button class="btn" id="sM">Migración en vivo</button><button class="btn" id="sD">Borrar</button>
+  <button class="btn danger" id="sN">Fallar compute-2</button><button class="btn" id="sE">Evacuar</button><button class="btn" id="sR">Reiniciar</button><span class="q" id="quota"></span></div>
+  <div id="simsvg"></div><div id="log"></div>`;
+}
+function drawSim(){
+  G={};let b='';
+  S.nodes.forEach((nd,i)=>{
+    const x=20+i*325,w=305,u=used(nd.n);
+    b+=`<g class="ct ${nd.up?'ccp':'cst'}" data-id="computenode"><rect x="${x}" y="10" width="${w}" height="420" rx="16" ${nd.up?'':'style="fill:#fef2f2"'}/><text x="${x+14}" y="32">${nd.n}${nd.up?'':'  ·  CAÍDO'}</text></g>`;
+    const rw=w-40;b+=`<text x="${x+20}" y="56" font-size="12" fill="#5b6476">RAM ${u[1]}/${nd.ram} GB</text><rect x="${x+20}" y="62" width="${rw}" height="9" rx="4" fill="#e5e9f2"/><rect x="${x+20}" y="62" width="${rw*Math.min(1,u[1]/nd.ram)}" height="9" rx="4" fill="#2f6fd0"/>`;
+    b+=`<text x="${x+20}" y="88" font-size="12" fill="#5b6476">vCPU ${u[0]}/${nd.cpu*RATIO} (ratio ${RATIO}:1)</text><rect x="${x+20}" y="94" width="${rw}" height="9" rx="4" fill="#e5e9f2"/><rect x="${x+20}" y="94" width="${rw*Math.min(1,u[0]/(nd.cpu*RATIO))}" height="9" rx="4" fill="#159c74"/>`;
+    S.vms.filter(v=>v.host===nd.n).forEach((v,j)=>{
+      const vx=x+15+(j%2)*142,vy=118+Math.floor(j/2)*60;
+      b+=`<g class="vm ${v.status}${S.sel===v.id?' selv':''}" data-vm="${v.id}"><rect x="${vx}" y="${vy}" width="134" height="52" rx="8" stroke-width="1.5"/><text x="${vx+10}" y="${vy+20}" font-size="13" font-weight="700" fill="#0f172a">${v.id}</text><text x="${vx+10}" y="${vy+38}" font-size="11" fill="#5b6476">${v.f}${v.fip?' · '+v.fip.split('.').pop()+'★':''} · ${v.status.toUpperCase()}</text></g>`;
+    });
+  });
+  document.getElementById('simsvg').innerHTML=`<svg viewBox="0 0 1000 440" xmlns="http://www.w3.org/2000/svg">${b}</svg>`;
+  document.getElementById('quota').textContent=`cuota: ${S.vms.length}/${S.quota} instancias`;
+  document.getElementById('sN').textContent=S.nodes[1].up?'Fallar compute-2':'Recuperar compute-2';
+  document.querySelectorAll('#simsvg [data-vm]').forEach(g=>g.onclick=()=>{S.sel=g.dataset.vm;drawSim();showVM(g.dataset.vm)});
+  document.querySelectorAll('#simsvg [data-id]').forEach(g=>g.onclick=()=>showInfo('computenode'));
+}
+function showVM(id){
+  const v=S.vms.find(x=>x.id===id);if(!v)return;const[c,r]=FL[v.f];
+  side.innerHTML=`<span class="tag">Instancia</span><h3>${v.id}</h3><p>Flavor <b>${v.f}</b>: ${c} vCPU, ${r} GB RAM.<br>Host: <b>${v.host||'—'}</b><br>Estado: <b>${v.status.toUpperCase()}</b><br>IP fija: ${v.ip||'—'}<br>IP flotante: ${v.fip||'—'}</p>`+codeBlock(`openstack server show ${v.id}\nopenstack server show ${v.id} -c OS-EXT-SRV-ATTR:host`);
+  bindCopy();
+}
+function simReset(){S.nodes.forEach(n=>n.up=true);S.vms=[];S.seq=1;S.sel=null;S.fip=50;document.getElementById('log').innerHTML='';log('Nube lista: 3 nodos de cómputo con 16 GB RAM y 8 núcleos cada uno.','in');drawSim()}
+
+/* ---------- motor ---------- */
+let lv=0,st=0,auto=null,anim=null;
+const nav=document.getElementById('nav'),stage=document.getElementById('stage'),side=document.getElementById('side');
+LV.forEach((l,i)=>{const b=document.createElement('button');b.innerHTML=`<b>${i+1}</b>${l.n}`;b.onclick=()=>go(i,0);nav.appendChild(b)});
+function go(i,s){
+  lv=i;st=s;[...nav.children].forEach((b,k)=>b.classList.toggle('on',k===i));
+  const l=LV[i];document.getElementById('lvh').textContent=l.h;document.getElementById('lvp').textContent=l.p;
+  if(l.sim){stage.innerHTML=simUI();document.getElementById('sL').onclick=launch;document.getElementById('sF').onclick=fip;document.getElementById('sM').onclick=migrate;document.getElementById('sD').onclick=del;document.getElementById('sN').onclick=toggleNode;document.getElementById('sE').onclick=evacuate;document.getElementById('sR').onclick=simReset;simReset()}
+  else{G={};stage.innerHTML=l.draw();stage.querySelectorAll('[data-id]').forEach(g=>g.onclick=()=>showInfo(g.dataset.id))}
+  try{history.replaceState(null,'','#nivel-'+(i+1))}catch(e){}
+  welcome();step();
+}
+function step(){
+  const l=LV[lv],s=l.steps[st];
+  document.getElementById('cap').innerHTML=s.t;document.getElementById('cnt').textContent=`paso ${st+1}/${l.steps.length}`;
+  document.getElementById('bPrev').disabled=(lv===0&&st===0);
+  if(l.sim)return;
+  stage.querySelectorAll('[data-id]').forEach(g=>{const on=s.hl.includes(g.dataset.id);g.classList.toggle('hl',on&&g.classList.contains('bx'));g.classList.toggle('dim',s.hl.length>0&&!on)});
+  stage.querySelectorAll('.ln').forEach(p=>p.classList.toggle('dim',s.hl.length>0));
+  const fx=stage.querySelector('#fx');fx.innerHTML='';if(anim)cancelAnimationFrame(anim);
+  if(s.flow){
+    const pts=s.flow.map(ctr);
+    fx.innerHTML=`<path class="flowline" d="M${pts.map(p=>p.join(' ')).join(' L')}"/><circle r="10" fill="#f59e0b" stroke="#fff" stroke-width="3" id="dot"/>`;
+    const dot=fx.querySelector('#dot');let t0=null;const dur=900*(pts.length-1);
+    const f=ts=>{if(!t0)t0=ts;let k=((ts-t0)%(dur+500))/dur;if(k>1)k=1;const seg=Math.min(pts.length-2,Math.floor(k*(pts.length-1)));const lk=k*(pts.length-1)-seg;const a=pts[seg],b=pts[seg+1];dot.setAttribute('cx',a[0]+(b[0]-a[0])*lk);dot.setAttribute('cy',a[1]+(b[1]-a[1])*lk);anim=requestAnimationFrame(f)};
+    anim=requestAnimationFrame(f);
+  }
+}
+function next(){const l=LV[lv];if(st<l.steps.length-1){st++;step()}else if(lv<LV.length-1)go(lv+1,0);else stopAuto()}
+function prev(){if(st>0){st--;step()}else if(lv>0){go(lv-1,LV[lv-1].steps.length-1)}}
+function codeBlock(c){return `<div class="codehead">Comandos<button data-copy>Copiar</button></div><pre>${c.replace(/</g,'&lt;')}</pre>`}
+function bindCopy(){side.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{const t=b.parentElement.nextElementSibling.textContent;try{navigator.clipboard.writeText(t).then(()=>{b.textContent='¡Copiado!';setTimeout(()=>b.textContent='Copiar',1200)}).catch(()=>{b.textContent='Selecciona y copia'})}catch(e){b.textContent='Selecciona y copia'}})}
+function showInfo(id){
+  const k=INFO[id]?id:id.replace(/\d+$/,'');const i=INFO[k];if(!i)return;
+  side.innerHTML=`<span class="tag">${i.g||''}</span><h3>${i.t}</h3>${i.d}`+(i.a?`<div class="analog"><b>Para clase:</b> ${i.a}</div>`:'')+(i.code?codeBlock(i.code):'');
+  bindCopy();
+  stage.querySelectorAll('.bx').forEach(g=>g.classList.toggle('sel',g.dataset.id===id));
+}
+function welcome(){
+  side.innerHTML=`<span class="tag">Cómo usarlo</span><h3>Haz clic en cualquier caja</h3><p class="hint">Verás qué hace, una analogía para explicarla en clase y comandos reales para copiar.</p>
+  <p class="hint"><b>← →</b> avanzan los pasos · <b>1–7</b> saltan de nivel · <b>Auto</b> recorre solo.</p>
+  <div class="legend"><span><i style="background:#f1edff;border-color:#7c5cd6"></i>interfaces</span><span><i style="background:#fff4dd;border-color:#d08a12"></i>identidad</span><span><i style="background:#e6f0fd;border-color:#2f6fd0"></i>cómputo</span><span><i style="background:#e2f6f0;border-color:#159c74"></i>red</span><span><i style="background:#fdeee8;border-color:#d4592c"></i>almacenamiento</span><span><i style="background:#f1f2f5;border-color:#7c8496"></i>infraestructura</span><span><i style="background:#fde7ec;border-color:#e0284f"></i>VMs</span></div>`;
+}
+function stopAuto(){clearInterval(auto);auto=null;document.getElementById('bAuto').classList.remove('on');document.getElementById('bAuto').textContent='▶ Auto'}
+document.getElementById('bNext').onclick=next;document.getElementById('bPrev').onclick=prev;
+document.getElementById('bAuto').onclick=()=>{if(auto)stopAuto();else{auto=setInterval(next,4200);const b=document.getElementById('bAuto');b.classList.add('on');b.textContent='❚❚ Pausa'}};
+document.getElementById('bFull').onclick=()=>{try{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}};
+document.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT')return;if(e.key==='ArrowRight')next();else if(e.key==='ArrowLeft')prev();else if(/^[1-7]$/.test(e.key))go(+e.key-1,0)});
+const m=location.hash.match(/nivel-(\d)/);go(m?Math.min(6,+m[1]-1):0,0);
+</script>
+</body>
+</html>
